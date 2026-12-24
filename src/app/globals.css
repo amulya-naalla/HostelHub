@@ -1,0 +1,70 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 210 40% 98%;
+    --foreground: 222.2 47.4% 11.2%;
+    --card: 0 0% 100%;
+    --card-foreground: 222.2 47.4% 11.2%;
+    --primary: 230 78% 48%;
+    --primary-foreground: 210 40% 98%;
+    --secondary: 214 32% 91.4%;
+    --secondary-foreground: 222.2 47.4% 11.2%;
+    --muted: 214 32% 94%;
+    --muted-foreground: 215.4 16.3% 43%;
+    --accent: 214 32% 91.4%;
+    --accent-foreground: 222.2 47.4% 11.2%;
+    --destructive: 0 78% 50%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 214.3 25% 88%;
+    --input: 214.3 25% 85%;
+    --ring: 230 78% 48%;
+    --radius: 0.75rem;
+  }
+
+  .dark {
+    --background: 224 45% 7%;
+    --foreground: 210 40% 96%;
+    --card: 224 40% 11%;
+    --card-foreground: 210 40% 96%;
+    --primary: 228 90% 64%;
+    --primary-foreground: 224 45% 7%;
+    --secondary: 220 26% 18%;
+    --secondary-foreground: 210 40% 96%;
+    --muted: 220 26% 16%;
+    --muted-foreground: 215 20% 68%;
+    --accent: 220 26% 20%;
+    --accent-foreground: 210 40% 96%;
+    --destructive: 0 72% 52%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 220 24% 20%;
+    --input: 220 24% 22%;
+    --ring: 228 90% 64%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* Smooth safe-area bottom spacing for mobile bottom nav */
+.pb-safe {
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 5rem);
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: white !important;
+    color: black !important;
+  }
+}

@@ -1,0 +1,9 @@
+# Decisions
+
+1. **Database Engine for Local Dev & Testing**: The PRD targets PostgreSQL on Supabase for production deployment. Because no local PostgreSQL server is installed in this development sandbox, `prisma/schema.prisma` uses SQLite (`file:./dev.db`) so migrations, seeding, atomic conditional SQL transactions, and Vitest integration tests run cleanly out of the box. A matching PostgreSQL schema (`prisma/schema.postgresql.prisma`) is included for Supabase/Vercel deployment (Phase 6).
+2. **Session Authentication**: Database-backed opaque sessions (SHA-256 token hash in `Session` table, `HttpOnly` cookie) with `bcryptjs` password hashing. Gives instant server-side revocation and avoids JWT secret rotation issues.
+3. **QR Token Storage**: The PRD requires QR codes to hold a random token only (no personal data) and never store reusable secrets in plaintext. We store `qrTokenHash` (SHA-256) for gate lookup, plus an AES-256-GCM encrypted copy (`qrTokenEnc`) so the owning student can re-open and display their approved QR across refreshes.
+4. **File Storage Authorization**: Uploads go through `src/lib/storage.ts` (Supabase Storage when env vars are present; local `./uploads` directory otherwise) and are served through `/api/uploads/[name]` with DB authorization checks so images attached to private complaints or incidents cannot be accessed by unauthorized users.
+5. **Client-Side Image Re-encoding**: Before uploading complaint or incident images, the browser re-encodes JPG/PNG/WebP images onto an HTML `<canvas>` to strip EXIF metadata and enforces the 5 MB limit on both client and server.
+6. **SMS Provider**: Simulated via `DemoSmsProvider` writing to `SmsOutbox` when `DEMO_MODE=true`, viewable at `/demo/sms`.
+7. **Placeholder Data**: All hostel-to-cluster mappings, facility capacities (except squash court count = 4), mess capacities, menus, users, and phone numbers are fictional placeholders editable by Admin.

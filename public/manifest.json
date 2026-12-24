@@ -1,0 +1,18 @@
+{
+  "name": "HostelHub — IIT Hyderabad",
+  "short_name": "HostelHub",
+  "description": "One app for hostel life at IIT Hyderabad: complaints, outpass, mess, laundry, sports, announcements, forum and safety.",
+  "start_url": "/dashboard",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#1e40af",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

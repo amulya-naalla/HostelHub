@@ -1,0 +1,609 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Hostel {
+  id            String         @id @default(cuid())
+  name          String         @unique
+  cluster       String
+  createdAt     DateTime       @default(now())
+  users         User[]
+  outpasses     Outpass[]
+  complaints    Complaint[]
+  announcements Announcement[]
+  forumMessages ForumMessage[]
+  sosAlerts     SosAlert[]
+  nightRequests NightRequest[]
+  visitors      Visitor[]
+  incidents     Incident[]
+  laundryOrders LaundryOrder[]
+}
+
+model Mess {
+  id              String         @id @default(cuid())
+  name            String         @unique
+  monthlyCapacity Int
+  createdAt       DateTime       @default(now())
+  users           User[]
+  menuItems       MenuItem[]
+  mealFeedbacks   MealFeedback[]
+  announcements   Announcement[]
+}
+
+model User {
+  id                  String             @id @default(cuid())
+  role                String // STUDENT | WARDEN | SECURITY | MESS_STAFF | LAUNDRY_STAFF | MAINTENANCE | ADMIN
+  name                String
+  email               String             @unique
+  passwordHash        String
+  hostelId            String?
+  hostel              Hostel?            @relation(fields: [hostelId], references: [id])
+  roomNo              String?
+  rollNo              String?            @unique
+  photoUrl            String?
+  parentMobile        String?
+  phone               String?
+  messId              String?
+  mess                Mess?              @relation(fields: [messId], references: [id])
+  maintenanceCategory String?
+  mutedUntil          DateTime?
+  sportsBlockedUntil  DateTime?
+  isActive            Boolean            @default(true)
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  sessions           Session[]
+  statusEvents       StatusEvent[]
+  bookings           Booking[]
+  notifications      Notification[]
+  pushSubscriptions  PushSubscription[]
+  auditLogs          AuditLog[]
+  outpasses          Outpass[]
+  complaints         Complaint[]
+  complaintUpvotes   ComplaintUpvote[]
+  mealSkips          MealSkip[]
+  mealPauses         MealPause[]
+  mealFeedbacks      MealFeedback[]
+  noShows            NoShow[]
+  laundryOrders      LaundryOrder[]
+  laundryRatings     LaundryRating[]
+  announcements      Announcement[]
+  announcementReads  AnnouncementRead[]
+  forumMessages      ForumMessage[]
+  messageReports     MessageReport[]
+  sosAlerts          SosAlert[]
+  nightRequests      NightRequest[]
+  visitors           Visitor[]
+  incidents          Incident[]
+  trustedContacts    TrustedContact[]
+  broadcasts         Broadcast[]
+  broadcastAcks      BroadcastAck[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model StatusEvent {
+  id         String   @id @default(cuid())
+  entityType String
+  entityId   String
+  fromStatus String?
+  toStatus   String
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id])
+  note       String?
+  at         DateTime @default(now())
+
+  @@index([entityType, entityId])
+}
+
+model Slot {
+  id            String         @id @default(cuid())
+  kind          String // SPORT | MEAL | LAUNDRY_PICKUP | LAUNDRY_DELIVERY | MESS_MONTHLY
+  resourceId    String
+  label         String?
+  date          String? // IST YYYY-MM-DD or YYYY-MM
+  startsAt      DateTime
+  endsAt        DateTime
+  capacity      Int
+  bookedCount   Int            @default(0)
+  blocked       Boolean        @default(false)
+  blockReason   String?
+  checkInCode   String?
+  createdAt     DateTime       @default(now())
+  bookings      Booking[]
+  noShows       NoShow[]
+  pickupOrders  LaundryOrder[] @relation("PickupSlot")
+  deliveryOrders LaundryOrder[] @relation("DeliverySlot")
+
+  @@index([kind, date])
+  @@index([resourceId, startsAt])
+}
+
+model Booking {
+  id           String    @id @default(cuid())
+  slotId       String
+  slot         Slot      @relation(fields: [slotId], references: [id], onDelete: Cascade)
+  studentId    String
+  student      User      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  status       String    @default("BOOKED") // BOOKED | CHECKED_IN | CANCELLED | NO_SHOW | BLOCKED_CANCELLED
+  exclusiveKey String?   @unique
+  checkedInAt  DateTime?
+  metaJson     String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  noShow       NoShow?
+
+  @@index([studentId, status])
+  @@index([slotId])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String
+  title     String
+  body      String
+  link      String?
+  priority  String    @default("NORMAL") // NORMAL | HIGH | URGENT
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt])
+}
+
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorId     String
+  actor       User     @relation(fields: [actorId], references: [id])
+  action      String
+  entityType  String
+  entityId    String
+  reason      String?
+  detailsJson String?
+  at          DateTime @default(now())
+
+  @@index([entityType, entityId])
+}
+
+model Setting {
+  key         String   @id
+  value       String
+  description String?
+  updatedAt   DateTime @updatedAt
+}
+
+model SmsOutbox {
+  id        String   @id @default(cuid())
+  toNumber  String
+  body      String
+  context   String?
+  createdAt DateTime @default(now())
+}
+
+model Outpass {
+  id                    String    @id @default(cuid())
+  studentId             String
+  student               User      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  hostelId              String
+  hostel                Hostel    @relation(fields: [hostelId], references: [id])
+  outAt                 DateTime
+  expectedInAt          DateTime
+  reason                String
+  destination           String
+  status                String    @default("AWAITING_PARENT")
+  otpHash               String?
+  otpExpiresAt          DateTime?
+  otpAttempts           Int       @default(0)
+  otpResendCount        Int       @default(0)
+  otpLastSentAt         DateTime?
+  otpLocked             Boolean   @default(false)
+  qrTokenHash           String?   @unique
+  qrTokenEnc            String?
+  exitScannedById       String?
+  actualOutAt           DateTime?
+  returnScannedById     String?
+  actualInAt            DateTime?
+  late                  Boolean   @default(false)
+  lateNotifiedAt        DateTime?
+  arrivedAt             DateTime?
+  safeArrivalRemindedAt DateTime?
+  wardenNote            String?
+  mealsPausedForTrip    Boolean   @default(false)
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([studentId, status])
+  @@index([hostelId, status])
+}
+
+model Complaint {
+  id                  String            @id @default(cuid())
+  authorId            String
+  author              User              @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  hostelId            String
+  hostel              Hostel            @relation(fields: [hostelId], references: [id])
+  category            String
+  title               String
+  description         String
+  imageUrl            String?
+  status              String            @default("REPORTED")
+  assigneeRole        String
+  isPrivate           Boolean           @default(false)
+  duplicateOfId       String?
+  duplicateOf         Complaint?        @relation("ComplaintDuplicate", fields: [duplicateOfId], references: [id])
+  duplicates          Complaint[]       @relation("ComplaintDuplicate")
+  linkedOrderId       String?
+  rejectReason        String?
+  reopenReason        String?
+  acknowledgedAt      DateTime?
+  resolvedAt          DateTime?
+  closedAt            DateTime?
+  escalatedToWardenAt DateTime?
+  escalatedToAdminAt  DateTime?
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+  upvotes             ComplaintUpvote[]
+
+  @@index([hostelId, status])
+  @@index([assigneeRole, status])
+  @@index([authorId])
+}
+
+model ComplaintUpvote {
+  id          String    @id @default(cuid())
+  complaintId String
+  complaint   Complaint @relation(fields: [complaintId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+
+  @@unique([complaintId, userId])
+}
+
+model MenuItem {
+  id        String   @id @default(cuid())
+  messId    String
+  mess      Mess     @relation(fields: [messId], references: [id], onDelete: Cascade)
+  date      String // IST YYYY-MM-DD
+  meal      String // BREAKFAST | LUNCH | SNACKS | DINNER
+  items     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([messId, date, meal])
+}
+
+model MealSkip {
+  id        String   @id @default(cuid())
+  studentId String
+  student   User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  date      String // IST YYYY-MM-DD
+  meal      String // BREAKFAST | LUNCH | SNACKS | DINNER
+  createdAt DateTime @default(now())
+
+  @@unique([studentId, date, meal])
+}
+
+model MealPause {
+  id        String   @id @default(cuid())
+  studentId String
+  student   User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  startDate String // IST YYYY-MM-DD
+  endDate   String // IST YYYY-MM-DD
+  reason    String?
+  createdAt DateTime @default(now())
+
+  @@index([studentId, startDate, endDate])
+}
+
+model MealFeedback {
+  id         String   @id @default(cuid())
+  studentId  String
+  student    User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  messId     String
+  mess       Mess     @relation(fields: [messId], references: [id])
+  date       String // IST YYYY-MM-DD
+  meal       String // BREAKFAST | LUNCH | SNACKS | DINNER
+  rating     Int
+  suggestion String?
+  createdAt  DateTime @default(now())
+
+  @@unique([studentId, date, meal])
+}
+
+model Facility {
+  id              String         @id @default(cuid())
+  name            String         @unique
+  sport           String
+  type            String // EXCLUSIVE_UNIT | SHARED_CAPACITY
+  capacityPerUnit Int            @default(1)
+  createdAt       DateTime       @default(now())
+  units           FacilityUnit[]
+}
+
+model FacilityUnit {
+  id         String   @id @default(cuid())
+  facilityId String
+  facility   Facility @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+  name       String
+  active     Boolean  @default(true)
+
+  @@unique([facilityId, name])
+}
+
+model NoShow {
+  id         String    @id @default(cuid())
+  studentId  String
+  student    User      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  bookingId  String    @unique
+  booking    Booking   @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  slotId     String
+  slot       Slot      @relation(fields: [slotId], references: [id], onDelete: Cascade)
+  at         DateTime  @default(now())
+  waivedAt   DateTime?
+  waivedById String?
+
+  @@index([studentId, at])
+}
+
+model LaundryOrder {
+  id                   String         @id @default(cuid())
+  orderCode            String         @unique
+  studentId            String
+  student              User           @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  hostelId             String
+  hostel               Hostel         @relation(fields: [hostelId], references: [id])
+  status               String         @default("PLACED")
+  pickupDate           String
+  pickupSlotId         String
+  pickupSlot           Slot           @relation("PickupSlot", fields: [pickupSlotId], references: [id])
+  deliveryDate         String
+  deliverySlotId       String
+  deliverySlot         Slot           @relation("DeliverySlot", fields: [deliverySlotId], references: [id])
+  location             String
+  instructions         String?
+  servicesJson         String
+  treatmentsJson       String
+  delayed              Boolean        @default(false)
+  delayReason          String?
+  delayNewDate         String?
+  countMismatch        Boolean        @default(false)
+  mismatchNote         String?
+  mismatchConfirmedAt  DateTime?
+  deliveredConfirmedAt DateTime?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+  items                LaundryItem[]
+  rating               LaundryRating?
+
+  @@index([studentId, status])
+  @@index([status])
+}
+
+model LaundryItem {
+  id                String       @id @default(cuid())
+  orderId           String
+  order             LaundryOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  garment           String
+  quantity          Int
+  confirmedQuantity Int?
+  servicesJson      String?
+  treatmentsJson    String?
+}
+
+model LaundryRating {
+  id        String       @id @default(cuid())
+  orderId   String       @unique
+  order     LaundryOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  studentId String
+  student   User         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  rating    Int
+  comment   String?
+  createdAt DateTime     @default(now())
+}
+
+model Announcement {
+  id        String             @id @default(cuid())
+  authorId  String
+  author    User               @relation(fields: [authorId], references: [id])
+  title     String
+  body      String
+  scope     String // ALL | HOSTEL | MESS
+  hostelId  String?
+  hostel    Hostel?            @relation(fields: [hostelId], references: [id])
+  messId    String?
+  mess      Mess?              @relation(fields: [messId], references: [id])
+  pinned    Boolean            @default(false)
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+  reads     AnnouncementRead[]
+
+  @@index([scope, hostelId, messId])
+}
+
+model AnnouncementRead {
+  id             String       @id @default(cuid())
+  announcementId String
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  readAt         DateTime     @default(now())
+
+  @@unique([announcementId, userId])
+}
+
+model ForumMessage {
+  id           String          @id @default(cuid())
+  hostelId     String
+  hostel       Hostel          @relation(fields: [hostelId], references: [id])
+  authorId     String
+  author       User            @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  topic        String // GENERAL | HELP | LOST_FOUND
+  body         String
+  hiddenAt     DateTime?
+  hiddenById   String?
+  hiddenReason String?
+  createdAt    DateTime        @default(now())
+  reports      MessageReport[]
+
+  @@index([hostelId, topic, createdAt])
+}
+
+model MessageReport {
+  id         String       @id @default(cuid())
+  messageId  String
+  message    ForumMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  reporterId String
+  reporter   User         @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+  reason     String?
+  createdAt  DateTime     @default(now())
+
+  @@unique([messageId, reporterId])
+}
+
+model SosAlert {
+  id               String    @id @default(cuid())
+  studentId        String
+  student          User      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  hostelId         String
+  hostel           Hostel    @relation(fields: [hostelId], references: [id])
+  status           String    @default("ACTIVE") // ACTIVE | ACKNOWLEDGED | RESOLVED
+  locationText     String?
+  latitude         Float?
+  longitude        Float?
+  acknowledgedById String?
+  acknowledgedAt   DateTime?
+  resolvedById     String?
+  resolvedAt       DateTime?
+  resolutionNote   String?
+  escalatedAt      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([status, hostelId])
+}
+
+model NightRequest {
+  id            String   @id @default(cuid())
+  studentId     String
+  student       User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  hostelId      String
+  hostel        Hostel   @relation(fields: [hostelId], references: [id])
+  type          String
+  location      String
+  requestedFor  DateTime
+  note          String?
+  status        String   @default("REQUESTED") // REQUESTED | ACCEPTED | COMPLETED | CANCELLED
+  acceptedById  String?
+  completedById String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([status, hostelId])
+}
+
+model Visitor {
+  id               String    @id @default(cuid())
+  studentId        String
+  student          User      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  hostelId         String
+  hostel           Hostel    @relation(fields: [hostelId], references: [id])
+  visitorName      String
+  visitorPhone     String
+  relation         String
+  purpose          String
+  expectedAt       DateTime
+  expectedOutAt    DateTime?
+  initiatedBy      String    @default("STUDENT") // STUDENT | SECURITY
+  studentConfirmed Boolean   @default(true)
+  status           String    @default("PENDING_WARDEN")
+  qrTokenHash      String?   @unique
+  qrTokenEnc       String?
+  actualInAt       DateTime?
+  actualOutAt      DateTime?
+  wardenNote       String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([studentId, status])
+  @@index([hostelId, status])
+}
+
+model Incident {
+  id             String   @id @default(cuid())
+  reporterId     String
+  reporter       User     @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+  hostelId       String?
+  hostel         Hostel?  @relation(fields: [hostelId], references: [id])
+  title          String
+  description    String
+  location       String
+  imageUrl       String?
+  status         String   @default("REPORTED") // REPORTED | UNDER_REVIEW | RESOLVED
+  resolutionNote String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([reporterId])
+  @@index([status])
+}
+
+model TrustedContact {
+  id        String   @id @default(cuid())
+  studentId String
+  student   User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  name      String
+  phone     String
+  relation  String
+  createdAt DateTime @default(now())
+
+  @@index([studentId])
+}
+
+model Broadcast {
+  id        String         @id @default(cuid())
+  authorId  String
+  author    User           @relation(fields: [authorId], references: [id])
+  title     String
+  message   String
+  severity  String         @default("EMERGENCY") // INFO | WARNING | EMERGENCY
+  active    Boolean        @default(true)
+  createdAt DateTime       @default(now())
+  acks      BroadcastAck[]
+}
+
+model BroadcastAck {
+  id          String    @id @default(cuid())
+  broadcastId String
+  broadcast   Broadcast @relation(fields: [broadcastId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ackedAt     DateTime  @default(now())
+
+  @@unique([broadcastId, userId])
+}

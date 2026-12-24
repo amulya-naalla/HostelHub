@@ -1,0 +1,15 @@
+node_modules/
+.next/
+out/
+dist/
+.env
+.env.local
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+uploads/
+next-env.d.ts
+tsconfig.tsbuildinfo
+coverage/
+.vercel/
