@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
 
 interface BroadcastItem {
   id: string;
@@ -49,39 +48,42 @@ export function BroadcastBanner() {
   if (broadcasts.length === 0) return null;
 
   return (
-    <div className="space-y-1">
-      {broadcasts.map((b) => (
-        <div
-          key={b.id}
-          className={`w-full px-4 py-3 text-white ${
-            b.severity === "EMERGENCY"
-              ? "bg-red-600"
-              : b.severity === "WARNING"
-              ? "bg-amber-600"
-              : "bg-blue-700"
-          }`}
-        >
-          <div className="mx-auto flex max-w-4xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-start gap-2">
-              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
-              <div>
-                <p className="text-sm font-bold leading-tight">{b.title}</p>
-                <p className="text-xs opacity-95">{b.message}</p>
+    <div className="divide-y divide-border">
+      {broadcasts.map((b) => {
+        const tone =
+          b.severity === "EMERGENCY"
+            ? "bg-sos text-white"
+            : b.severity === "WARNING"
+            ? "bg-amber text-on-amber"
+            : "bg-rust text-white";
+        const btnTone =
+          b.severity === "WARNING"
+            ? "border-on-amber/40 bg-on-amber text-amber hover:opacity-90"
+            : "border-white/30 bg-white text-on-amber hover:opacity-90";
+
+        return (
+          <div key={b.id} className={`w-full px-4 py-3 lg:px-12 ${tone}`}>
+            <div className="mx-auto flex max-w-[1440px] flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+                <div>
+                  <p className="text-sm font-bold leading-snug">{b.title}</p>
+                  <p className="text-sm opacity-95">{b.message}</p>
+                </div>
               </div>
+              <button
+                type="button"
+                disabled={acking === b.id}
+                onClick={() => acknowledge(b.id)}
+                className={`inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-lg border px-4 text-sm font-semibold transition-opacity disabled:opacity-60 ${btnTone}`}
+              >
+                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                {acking === b.id ? "Saving…" : "I'm safe"}
+              </button>
             </div>
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={acking === b.id}
-              onClick={() => acknowledge(b.id)}
-              className="shrink-0 bg-white text-slate-900 hover:bg-slate-100"
-            >
-              <CheckCircle2 className="h-4 w-4" />
-              {acking === b.id ? "Saving..." : "I'm safe"}
-            </Button>
           </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
