@@ -154,10 +154,10 @@ export default function WardenPage() {
         <CardHeader className="pb-2">
           <div className="flex items-center justify-between">
             <CardTitle className="flex items-center gap-2 text-base">
-              <FileText className="h-4 w-4 text-primary" />
+              <FileText className="h-4 w-4 text-amber-text" />
               Outpasses Awaiting Approval ({outpasses.length})
             </CardTitle>
-            <Link href="/outpass" className="text-xs text-primary hover:underline">All outpasses</Link>
+            <Link href="/outpass" className="text-xs text-amber-text hover:underline">All outpasses</Link>
           </div>
         </CardHeader>
         <CardContent className="space-y-2">
