@@ -7,11 +7,17 @@ async function main() {
   const sqlDir = path.resolve(__dirname, "../../sql");
   const schemaSql = fs.readFileSync(path.join(sqlDir, "001_schema.sql"), "utf8");
   const seedSql = fs.readFileSync(path.join(sqlDir, "002_seed.sql"), "utf8");
+  const rlsAndIdxSql = fs.readFileSync(
+    path.join(sqlDir, "003_supabase_rls_and_indexes.sql"),
+    "utf8"
+  );
 
   console.log("Applying 001_schema.sql...");
   await pool.query(schemaSql);
   console.log("Applying 002_seed.sql...");
   await pool.query(seedSql);
+  console.log("Applying 003_supabase_rls_and_indexes.sql...");
+  await pool.query(rlsAndIdxSql);
 
   // Seed default demo accounts if users table is empty
   const { rows } = await pool.query<{ count: string }>("SELECT COUNT(*) FROM users");

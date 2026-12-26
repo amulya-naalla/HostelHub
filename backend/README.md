@@ -2,6 +2,22 @@
 
 ## Setup Steps
 
+### Option A: Shared Cloud Database (Supabase — Already Deployed)
+
+Project: **HostelHub** (`msozkgsvppfkcjqigsqd`, PostgreSQL 17.12, RLS locked down on all 37 tables, all 70 foreign keys indexed).
+
+1. Copy `.env.example` → `.env` inside `backend/`.
+2. In **Supabase Dashboard → Connect**, copy the **Session Pooler** URI and set `DATABASE_URL` in `backend\.env` (SSL is enabled automatically for non-localhost URLs).
+3. Install dependencies and start the server:
+   ```powershell
+   cd backend
+   npm install
+   npm run dev
+   ```
+4. *(Optional)* In Supabase **Organization → Team → Invite**, add teammates who need dashboard access.
+
+### Option B: Local PostgreSQL & pgAdmin 4
+
 1. **Install PostgreSQL & pgAdmin 4** (free, open-source).
 2. In **pgAdmin 4**, create a database named `hostelhub`.
 3. Configure environment variables:
