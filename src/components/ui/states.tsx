@@ -1,12 +1,39 @@
-import { Loader2, AlertCircle, Inbox } from "lucide-react";
+import { AlertCircle, Inbox } from "lucide-react";
 import { Badge } from "./badge";
 import { formatStatusLabel } from "@/lib/utils";
 
-export function LoadingState({ label = "Loading..." }: { label?: string }) {
+export function LoadingState({
+  label = "Loading…",
+  variant = "rows",
+}: {
+  label?: string;
+  variant?: "rows" | "windows";
+}) {
   return (
-    <div className="flex flex-col items-center justify-center gap-2 py-10 text-muted-foreground">
-      <Loader2 className="h-6 w-6 animate-spin text-primary" />
-      <p className="text-sm">{label}</p>
+    <div role="status" aria-label={label} className="space-y-3 py-4">
+      <span className="sr-only">{label}</span>
+      {variant === "windows" ? (
+        <div className="rounded-xl border border-window-sill bg-window-wall p-4">
+          <div className="grid grid-cols-4 gap-3 sm:grid-cols-6">
+            {Array.from({ length: 12 }).map((_, i) => (
+              <div
+                key={i}
+                className="h-14 rounded-[2px] border border-border bg-raised"
+              />
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="divide-y divide-border rounded-xl border border-border bg-panel">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="space-y-2.5 p-5">
+              <div className="h-4 w-32 rounded-[2px] bg-raised" />
+              <div className="h-5 w-3/4 rounded-[2px] bg-raised" />
+              <div className="h-3.5 w-1/2 rounded-[2px] bg-raised" />
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -21,10 +48,12 @@ export function EmptyState({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed bg-card/50 px-4 py-10 text-center">
-      <Inbox className="h-7 w-7 text-muted-foreground" />
-      <p className="text-sm font-medium">{title}</p>
-      {description && <p className="max-w-xs text-xs text-muted-foreground">{description}</p>}
+    <div className="flex flex-col items-start gap-2 rounded-xl border border-border bg-panel px-5 py-8 text-left">
+      <Inbox className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
+      <p className="text-base font-semibold text-foreground">{title}</p>
+      {description && (
+        <p className="max-w-lg text-sm text-muted-foreground">{description}</p>
+      )}
       {action && <div className="mt-2">{action}</div>}
     </div>
   );
@@ -32,8 +61,11 @@ export function EmptyState({
 
 export function ErrorBanner({ message }: { message: string }) {
   return (
-    <div className="flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-300">
-      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+    <div
+      role="alert"
+      className="flex items-start gap-2.5 rounded-lg border border-sos/50 bg-sos/10 px-4 py-3 text-sm text-foreground"
+    >
+      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-sos" aria-hidden="true" />
       <span>{message}</span>
     </div>
   );
@@ -41,21 +73,51 @@ export function ErrorBanner({ message }: { message: string }) {
 
 export function StatusBadge({ status }: { status: string }) {
   const s = status.toUpperCase();
-  let variant: "default" | "secondary" | "success" | "warning" | "danger" = "default";
+  let variant: "default" | "secondary" | "rust" | "success" | "warning" | "danger" | "outline" =
+    "outline";
   if (
-    ["APPROVED", "RETURNED", "RESOLVED", "CLOSED", "DELIVERED", "CHECKED_IN", "COMPLETED", "OUT"].includes(s)
+    [
+      "APPROVED",
+      "RETURNED",
+      "RESOLVED",
+      "CLOSED",
+      "DELIVERED",
+      "CHECKED_IN",
+      "COMPLETED",
+      "BOOKED",
+    ].includes(s)
   ) {
-    variant = s === "OUT" ? "warning" : "success";
+    variant = "rust";
   } else if (
-    ["PENDING", "PENDING_WARDEN", "AWAITING_PARENT", "AWAITING_STUDENT", "ONGOING", "PICKED_UP", "WASHING", "DRYING", "IRONING", "QUALITY_CHECK", "OUT_FOR_DELIVERY", "ACKNOWLEDGED", "ACCEPTED", "UNDER_REVIEW", "REQUESTED", "PLACED", "CONFIRMED"].includes(s)
+    [
+      "OUT",
+      "PENDING",
+      "PENDING_WARDEN",
+      "AWAITING_PARENT",
+      "AWAITING_STUDENT",
+      "ONGOING",
+      "PICKED_UP",
+      "WASHING",
+      "DRYING",
+      "IRONING",
+      "QUALITY_CHECK",
+      "OUT_FOR_DELIVERY",
+      "ACKNOWLEDGED",
+      "ACCEPTED",
+      "UNDER_REVIEW",
+      "REQUESTED",
+      "PLACED",
+      "CONFIRMED",
+      "IN",
+    ].includes(s)
   ) {
-    variant = ["AWAITING_PARENT", "AWAITING_STUDENT", "PENDING_WARDEN", "REQUESTED"].includes(s)
-      ? "warning"
-      : "default";
+    variant = "warning";
   } else if (
-    ["REJECTED", "CANCELLED", "EXPIRED", "REOPENED", "ACTIVE", "NO_SHOW", "BLOCKED_CANCELLED"].includes(s)
+    ["REJECTED", "REOPENED", "ACTIVE", "NO_SHOW", "BLOCKED_CANCELLED"].includes(s)
   ) {
-    variant = s === "CANCELLED" || s === "EXPIRED" ? "secondary" : "danger";
+    variant = "danger";
+  } else if (["CANCELLED", "EXPIRED"].includes(s)) {
+    variant = "secondary";
   }
   return <Badge variant={variant}>{formatStatusLabel(status)}</Badge>;
 }

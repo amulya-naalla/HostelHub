@@ -1,5 +1,20 @@
 import type { Metadata, Viewport } from "next";
+import localFont from "next/font/local";
 import "./globals.css";
+
+const bricolage = localFont({
+  src: "./fonts/bricolage-grotesque-700.woff2",
+  weight: "700",
+  variable: "--font-bricolage",
+  display: "swap",
+});
+
+const instrument = localFont({
+  src: "./fonts/instrument-sans-var.woff2",
+  weight: "400 700",
+  variable: "--font-instrument",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "HostelHub — IIT Hyderabad",
@@ -15,8 +30,27 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#1e40af",
+  themeColor: [
+    { media: "(prefers-color-scheme: dark)", color: "#0A0C12" },
+    { media: "(prefers-color-scheme: light)", color: "#F3EFEA" },
+  ],
 };
+
+// Default to dark theme unless user explicitly chose "light"
+const THEME_INIT_SCRIPT = `
+(function() {
+  try {
+    var saved = localStorage.getItem("hh-theme");
+    if (saved === "light") {
+      document.documentElement.classList.remove("dark");
+    } else {
+      document.documentElement.classList.add("dark");
+    }
+  } catch (e) {
+    document.documentElement.classList.add("dark");
+  }
+})();
+`;
 
 export default function RootLayout({
   children,
@@ -24,7 +58,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html
+      lang="en"
+      className={`dark ${bricolage.variable} ${instrument.variable}`}
+      suppressHydrationWarning
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className="min-h-screen font-sans antialiased">{children}</body>
     </html>
   );

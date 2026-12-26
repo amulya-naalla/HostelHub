@@ -3,45 +3,77 @@
 @tailwind utilities;
 
 @layer base {
+  /* Light theme tokens (DESIGN.md section 2) */
   :root {
-    --background: 210 40% 98%;
-    --foreground: 222.2 47.4% 11.2%;
-    --card: 0 0% 100%;
-    --card-foreground: 222.2 47.4% 11.2%;
-    --primary: 230 78% 48%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 214 32% 91.4%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
-    --muted: 214 32% 94%;
-    --muted-foreground: 215.4 16.3% 43%;
-    --accent: 214 32% 91.4%;
-    --accent-foreground: 222.2 47.4% 11.2%;
-    --destructive: 0 78% 50%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 214.3 25% 88%;
-    --input: 214.3 25% 85%;
-    --ring: 230 78% 48%;
+    --background: 33.3 27.3% 93.5%;      /* #F3EFEA */
+    --panel: 0.0 0.0% 100.0%;            /* #FFFFFF */
+    --raised: 32.0 25.4% 88.4%;          /* #E9E2DA */
+    --border: 31.8 20.0% 83.3%;          /* #DDD5CC */
+    --border-strong: 31.4 14.1% 70.8%;   /* #BFB5AA */
+    --foreground: 13.3 20.0% 8.8%;       /* #1B1412 */
+    --muted-fg: 22.5 4.4% 35.7%;         /* #5F5A57 */
+    --amber: 32.8 83.1% 69.8%;           /* #F2B872 */
+    --on-amber: 33.3 52.9% 6.7%;         /* #1A1208 */
+    --amber-text: 33.0 79.2% 30.2%;      /* #8A5310 */
+    --rust: 13.5 58.5% 41.6%;            /* #A8482C */
+    --rust-text: 13.7 62.1% 37.3%;       /* #9A3F24 */
+    --sos: 355.8 60.0% 47.1%;            /* #C0303A */
+    --window-wall: 31.6 26.0% 85.7%;     /* #E4DBD1 */
+    --window-sill: 28.8 18.8% 73.9%;     /* #C9BCB0 */
+    --louvre-future: 31.8 20.0% 83.3%;   /* #DDD5CC */
+
+    /* shadcn aliases */
+    --card: var(--panel);
+    --card-foreground: var(--foreground);
+    --primary: var(--amber);
+    --primary-foreground: var(--on-amber);
+    --secondary: var(--raised);
+    --secondary-foreground: var(--foreground);
+    --muted: var(--raised);
+    --muted-foreground: var(--muted-fg);
+    --accent: var(--raised);
+    --accent-foreground: var(--foreground);
+    --destructive: var(--sos);
+    --destructive-foreground: 0 0% 100%;
+    --input: var(--border-strong);
+    --ring: var(--amber);
     --radius: 0.75rem;
   }
 
+  /* Dark theme tokens (default — DESIGN.md section 2) */
   .dark {
-    --background: 224 45% 7%;
-    --foreground: 210 40% 96%;
-    --card: 224 40% 11%;
-    --card-foreground: 210 40% 96%;
-    --primary: 228 90% 64%;
-    --primary-foreground: 224 45% 7%;
-    --secondary: 220 26% 18%;
-    --secondary-foreground: 210 40% 96%;
-    --muted: 220 26% 16%;
-    --muted-foreground: 215 20% 68%;
-    --accent: 220 26% 20%;
-    --accent-foreground: 210 40% 96%;
-    --destructive: 0 72% 52%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 220 24% 20%;
-    --input: 220 24% 22%;
-    --ring: 228 90% 64%;
+    --background: 225.0 28.6% 5.5%;      /* #0A0C12 */
+    --panel: 222.0 18.5% 10.6%;          /* #161920 */
+    --raised: 222.9 17.9% 15.3%;         /* #20242E */
+    --border: 222.9 14.3% 19.2%;         /* #2A2E38 */
+    --border-strong: 223.3 13.4% 26.3%;  /* #3A3F4C */
+    --foreground: 37.5 26.7% 94.1%;      /* #F4F1EC */
+    --muted-fg: 226.2 7.9% 67.6%;        /* #A6A9B3 */
+    --amber: 32.8 83.1% 69.8%;           /* #F2B872 */
+    --on-amber: 33.3 52.9% 6.7%;         /* #1A1208 */
+    --amber-text: 32.8 83.1% 69.8%;      /* #F2B872 */
+    --rust: 13.5 58.5% 41.6%;            /* #A8482C */
+    --rust-text: 17.9 72.9% 66.7%;       /* #E8916C */
+    --sos: 355.8 60.0% 47.1%;            /* #C0303A */
+    --window-wall: 13.3 20.0% 8.8%;      /* #1B1412 */
+    --window-sill: 12.0 20.8% 18.8%;     /* #3A2A26 */
+    --louvre-future: 222.4 15.3% 21.8%;  /* #2F3440 */
+
+    /* shadcn aliases */
+    --card: var(--panel);
+    --card-foreground: var(--foreground);
+    --primary: var(--amber);
+    --primary-foreground: var(--on-amber);
+    --secondary: var(--raised);
+    --secondary-foreground: var(--foreground);
+    --muted: var(--raised);
+    --muted-foreground: var(--muted-fg);
+    --accent: var(--raised);
+    --accent-foreground: var(--foreground);
+    --destructive: var(--sos);
+    --destructive-foreground: 0 0% 100%;
+    --input: var(--border-strong);
+    --ring: var(--amber);
   }
 
   * {
@@ -51,14 +83,46 @@
   html,
   body {
     @apply bg-background text-foreground antialiased;
+    font-family: var(--font-instrument), system-ui, sans-serif;
+    font-size: 16px;
+    line-height: 1.5;
     overflow-x: clip;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-bricolage), var(--font-instrument), system-ui, sans-serif;
+    letter-spacing: -0.02em;
+  }
+
+  :focus-visible {
+    outline: 3px solid hsl(var(--amber));
+    outline-offset: 2px;
   }
 }
 
 /* Smooth safe-area bottom spacing for mobile bottom nav */
 .pb-safe {
-  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 5rem);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 5.5rem);
+}
+
+@media (min-width: 1024px) {
+  .pb-safe {
+    padding-bottom: 3rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 @media print {

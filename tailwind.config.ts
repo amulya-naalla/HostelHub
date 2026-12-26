@@ -10,12 +10,32 @@ const config: Config = {
   ],
   theme: {
     extend: {
+      fontFamily: {
+        display: ["var(--font-bricolage)", "system-ui", "sans-serif"],
+        sans: ["var(--font-instrument)", "system-ui", "sans-serif"],
+      },
       colors: {
         border: "hsl(var(--border))",
+        "border-strong": "hsl(var(--border-strong))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",
+        panel: "hsl(var(--panel))",
+        raised: "hsl(var(--raised))",
+        amber: {
+          DEFAULT: "hsl(var(--amber))",
+          text: "hsl(var(--amber-text))",
+        },
+        "on-amber": "hsl(var(--on-amber))",
+        rust: {
+          DEFAULT: "hsl(var(--rust))",
+          text: "hsl(var(--rust-text))",
+        },
+        sos: "hsl(var(--sos))",
+        "window-wall": "hsl(var(--window-wall))",
+        "window-sill": "hsl(var(--window-sill))",
+        "louvre-future": "hsl(var(--louvre-future))",
         primary: {
           DEFAULT: "hsl(var(--primary))",
           foreground: "hsl(var(--primary-foreground))",
@@ -42,9 +62,11 @@ const config: Config = {
         },
       },
       borderRadius: {
-        lg: "var(--radius)",
-        md: "calc(var(--radius) - 2px)",
-        sm: "calc(var(--radius) - 4px)",
+        xl: "12px",
+        lg: "8px",
+        md: "6px",
+        sm: "4px",
+        win: "2px",
       },
     },
   },
