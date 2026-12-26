@@ -59,14 +59,14 @@ export function LoginClient({ demoMode }: { demoMode: boolean }) {
         <img
           src="/landing/hero.webp"
           alt="IIT Hyderabad hostel block at dusk with lit windows"
-          className="h-full w-full object-cover object-center"
+          className="h-full w-full origin-[54%_47%] scale-[1.65] object-cover object-center lg:scale-[2.1]"
         />
         <div
           aria-hidden="true"
           className="absolute inset-0 bg-gradient-to-t from-background via-background/70 to-transparent"
         />
         <div className="absolute inset-x-0 bottom-0 p-5 sm:p-8 lg:p-12">
-          <p className="max-w-xl font-display text-3xl font-bold leading-[1.12] tracking-[-0.02em] text-foreground sm:text-4xl lg:text-[56px]">
+          <p className="max-w-xl font-display text-3xl font-bold leading-[1.12] tracking-[-0.02em] text-foreground sm:text-4xl sm:leading-[1.1] lg:text-[56px] lg:leading-[1.06]">
             Your room&apos;s up there somewhere.
           </p>
         </div>
