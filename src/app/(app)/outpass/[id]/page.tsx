@@ -302,10 +302,16 @@ export default function OutpassDetailPage() {
                 act("verifyOtp", { otp: otpValue });
               }}
             >
-              <div className="flex flex-wrap gap-2" role="group" aria-label="6-digit parent OTP">
+              <div
+                className="grid max-w-[336px] grid-cols-6 gap-1.5 sm:gap-2"
+                role="group"
+                aria-label="6-digit parent OTP"
+              >
                 {otpDigits.map((digit, idx) => (
                   <input
                     key={idx}
+                    id={`otp-digit-${idx + 1}`}
+                    name={`otp-digit-${idx + 1}`}
                     ref={(el) => {
                       digitRefs.current[idx] = el;
                     }}
@@ -317,7 +323,7 @@ export default function OutpassDetailPage() {
                     value={digit}
                     onChange={(e) => handleDigitChange(idx, e.target.value)}
                     onKeyDown={(e) => handleDigitKeyDown(idx, e)}
-                    className="h-14 w-11 rounded-lg border border-border-strong bg-background text-center font-mono text-xl font-bold text-foreground focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-amber sm:w-12"
+                    className="h-14 w-full min-w-[44px] rounded-lg border border-border-strong bg-background text-center font-mono text-xl font-bold text-foreground focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-amber"
                   />
                 ))}
               </div>

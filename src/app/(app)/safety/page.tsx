@@ -1,13 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Trash2, UserPlus, ShieldAlert, CheckCircle2 } from "lucide-react";
+import { CheckCircle2, Trash2, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
-import { ErrorBanner, LoadingState, StatusBadge } from "@/components/ui/states";
+import { EmptyState, ErrorBanner, LoadingState, StatusBadge } from "@/components/ui/states";
 import { SosHoldButton } from "@/components/sos-button";
 import { QrCodeDisplay } from "@/components/qr-code-display";
 import { formatIstDateTime } from "@/lib/time";
@@ -16,15 +14,44 @@ export default function SafetyPage() {
   const [role, setRole] = useState("STUDENT");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [contacts, setContacts] = useState<{ id: string; name: string; phone: string; relation: string }[]>([]);
+  const [contacts, setContacts] = useState<
+    { id: string; name: string; phone: string; relation: string }[]
+  >([]);
   const [nightReqs, setNightReqs] = useState<
-    { id: string; type: string; location: string; requestedFor: string; note: string | null; status: string; student?: { name: string } }[]
+    {
+      id: string;
+      type: string;
+      location: string;
+      requestedFor: string;
+      note: string | null;
+      status: string;
+      student?: { name: string };
+    }[]
   >([]);
   const [visitors, setVisitors] = useState<
-    { id: string; visitorName: string; visitorPhone: string; relation: string; purpose: string; expectedAt: string; status: string; initiatedBy: string; qrToken: string | null; studentName: string }[]
+    {
+      id: string;
+      visitorName: string;
+      visitorPhone: string;
+      relation: string;
+      purpose: string;
+      expectedAt: string;
+      status: string;
+      initiatedBy: string;
+      qrToken: string | null;
+      studentName: string;
+    }[]
   >([]);
   const [incidents, setIncidents] = useState<
-    { id: string; title: string; description: string; location: string; status: string; createdAt: string; reporter?: { name: string } }[]
+    {
+      id: string;
+      title: string;
+      description: string;
+      location: string;
+      status: string;
+      createdAt: string;
+      reporter?: { name: string };
+    }[]
   >([]);
 
   // Forms
@@ -84,7 +111,7 @@ export default function SafetyPage() {
       body: JSON.stringify({ name: tcName, phone: tcPhone, relation: tcRel }),
     });
     const d = await res.json();
-    if (!res.ok) return setError(d.error);
+    if (!res.ok) return setError(d.error || "Could not add contact.");
     setTcName("");
     setTcPhone("");
     setTcRel("");
@@ -97,10 +124,15 @@ export default function SafetyPage() {
     const res = await fetch("/api/safety/night-requests", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ type: nrType, location: nrLoc, requestedFor: nrTime, note: nrNote }),
+      body: JSON.stringify({
+        type: nrType,
+        location: nrLoc,
+        requestedFor: nrTime,
+        note: nrNote,
+      }),
     });
     const d = await res.json();
-    if (!res.ok) return setError(d.error);
+    if (!res.ok) return setError(d.error || "Could not submit night request.");
     setNrLoc("");
     setNrNote("");
     load();
@@ -122,7 +154,7 @@ export default function SafetyPage() {
       }),
     });
     const d = await res.json();
-    if (!res.ok) return setError(d.error);
+    if (!res.ok) return setError(d.error || "Could not request visitor pass.");
     setVName("");
     setVPhone("");
     setVRel("");
@@ -140,7 +172,7 @@ export default function SafetyPage() {
       body: JSON.stringify({ title: iTitle, location: iLoc, description: iDesc }),
     });
     const d = await res.json();
-    if (!res.ok) return setError(d.error);
+    if (!res.ok) return setError(d.error || "Could not report incident.");
     setITitle("");
     setILoc("");
     setIDesc("");
@@ -152,237 +184,434 @@ export default function SafetyPage() {
     const res = await fetch(`/api/safety/visitors/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action, note: action === "reject" ? "Declined" : undefined }),
+      body: JSON.stringify({
+        action,
+        note: action === "reject" ? "Declined" : undefined,
+      }),
     });
     const d = await res.json();
-    if (!res.ok) return setError(d.error);
+    if (!res.ok) return setError(d.error || "Action failed.");
     load();
   };
 
-  if (loading) return <LoadingState />;
+  if (loading) return <LoadingState label="Loading safety center…" />;
 
   const isStaff = ["WARDEN", "SECURITY", "ADMIN"].includes(role);
 
   return (
-    <div className="space-y-4">
-      <div>
-        <h1 className="flex items-center gap-2 text-xl font-bold tracking-tight">
-          <ShieldAlert className="h-5 w-5 text-red-600" /> Safety Center
+    <div className="space-y-10">
+      <div className="space-y-1">
+        <h1 className="font-display text-4xl font-bold leading-[1.05] tracking-[-0.02em] text-foreground lg:text-[48px]">
+          Safety center
         </h1>
-        <p className="text-xs text-muted-foreground">
-          Emergency SOS, trusted contacts, night security, visitors &amp; incident reports
+        <p className="text-sm text-muted-foreground">
+          Emergency SOS, trusted contacts, night security, visitors and incident reports.
         </p>
       </div>
 
       {error && <ErrorBanner message={error} />}
 
-      <SosHoldButton emergencyPhone="112" />
+      {/* SOS block on top */}
+      <section className="max-w-2xl">
+        <SosHoldButton emergencyPhone="112" />
+      </section>
 
       {/* Trusted Contacts */}
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base">Trusted Contacts ({contacts.length}/3)</CardTitle>
-          <CardDescription>
-            Shown to your warden and security ONLY while you have an active SOS alert.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {contacts.map((c) => (
-            <div key={c.id} className="flex items-center justify-between rounded-lg border p-2.5 text-xs">
-              <div>
-                <p className="font-semibold">{c.name} ({c.relation})</p>
-                <p className="text-muted-foreground font-mono">{c.phone}</p>
-              </div>
-              <button
-                type="button"
-                onClick={async () => {
-                  await fetch(`/api/safety/trusted-contacts?id=${c.id}`, { method: "DELETE" });
-                  load();
-                }}
-                className="text-red-600"
+      <section className="space-y-4 border-t border-border pt-8">
+        <div>
+          <h2 className="font-display text-2xl font-bold text-foreground">
+            Trusted contacts ({contacts.length}/3)
+          </h2>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            Shown to your warden and security only while you have an active SOS alert.
+          </p>
+        </div>
+
+        {contacts.length === 0 ? (
+          <EmptyState
+            title="No trusted contacts added"
+            description="Add up to 3 family or friend contacts below for emergencies."
+          />
+        ) : (
+          <div className="divide-y divide-border border-y border-border">
+            {contacts.map((c) => (
+              <div
+                key={c.id}
+                className="flex min-h-[60px] items-center justify-between gap-3 py-3"
               >
-                <Trash2 className="h-4 w-4" />
-              </button>
-            </div>
-          ))}
-          {contacts.length < 3 && (
-            <form onSubmit={addContact} className="grid grid-cols-1 gap-2 sm:grid-cols-4">
-              <Input required placeholder="Name" value={tcName} onChange={(e) => setTcName(e.target.value)} className="h-9 text-xs" />
-              <Input required placeholder="Phone" value={tcPhone} onChange={(e) => setTcPhone(e.target.value)} className="h-9 text-xs" />
-              <Input required placeholder="Relation" value={tcRel} onChange={(e) => setTcRel(e.target.value)} className="h-9 text-xs" />
-              <Button type="submit" size="sm">
-                <UserPlus className="h-4 w-4" /> Add
-              </Button>
-            </form>
-          )}
-        </CardContent>
-      </Card>
+                <div>
+                  <p className="text-base font-semibold text-foreground">
+                    {c.name}{" "}
+                    <span className="font-normal text-muted-foreground">
+                      ({c.relation})
+                    </span>
+                  </p>
+                  <p className="font-mono text-sm text-muted-foreground">{c.phone}</p>
+                </div>
+                <button
+                  type="button"
+                  aria-label={`Remove ${c.name}`}
+                  onClick={async () => {
+                    await fetch(`/api/safety/trusted-contacts?id=${c.id}`, {
+                      method: "DELETE",
+                    });
+                    load();
+                  }}
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-border-strong text-sos hover:bg-raised"
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
 
-      {/* Visitors */}
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base">Visitor Approvals</CardTitle>
-          <CardDescription>
-            Pre-request a visitor pass or confirm an unannounced visitor logged by security.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <form onSubmit={addVisitor} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {(role === "SECURITY" || role === "ADMIN") && (
-              <Input
-                placeholder="Student email or roll no (for unannounced)"
-                value={vStudent}
-                onChange={(e) => setVStudent(e.target.value)}
-                className="h-9 text-xs sm:col-span-2"
-              />
-            )}
-            <Input required placeholder="Visitor name" value={vName} onChange={(e) => setVName(e.target.value)} className="h-9 text-xs" />
-            <Input required placeholder="Visitor phone" value={vPhone} onChange={(e) => setVPhone(e.target.value)} className="h-9 text-xs" />
-            <Input required placeholder="Relation" value={vRel} onChange={(e) => setVRel(e.target.value)} className="h-9 text-xs" />
-            <Input required placeholder="Purpose" value={vPurpose} onChange={(e) => setVPurpose(e.target.value)} className="h-9 text-xs" />
-            <Input required type="datetime-local" value={vTime} onChange={(e) => setVTime(e.target.value)} className="h-9 text-xs" />
-            <Button type="submit" size="sm">Request Visitor Pass</Button>
+        {contacts.length < 3 && (
+          <form
+            onSubmit={addContact}
+            className="grid grid-cols-1 gap-3 rounded-xl border border-border bg-panel p-5 sm:grid-cols-4"
+          >
+            <Input
+              id="tc-name"
+              required
+              placeholder="Name"
+              value={tcName}
+              onChange={(e) => setTcName(e.target.value)}
+            />
+            <Input
+              id="tc-phone"
+              required
+              placeholder="Phone"
+              value={tcPhone}
+              onChange={(e) => setTcPhone(e.target.value)}
+            />
+            <Input
+              id="tc-rel"
+              required
+              placeholder="Relation"
+              value={tcRel}
+              onChange={(e) => setTcRel(e.target.value)}
+            />
+            <Button type="submit" variant="outline">
+              <UserPlus className="h-4 w-4" aria-hidden="true" />
+              Add contact
+            </Button>
           </form>
-
-          {visitors.map((v) => (
-            <div key={v.id} className="space-y-2 rounded-lg border p-3 text-xs">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5">
-                  <StatusBadge status={v.status} />
-                  <span className="font-semibold">{v.visitorName}</span>
-                  {v.initiatedBy === "SECURITY" && <Badge variant="warning">Unannounced</Badge>}
-                </div>
-                <span className="text-muted-foreground">{formatIstDateTime(v.expectedAt)} IST</span>
-              </div>
-              <p className="text-muted-foreground">
-                For {v.studentName} · {v.relation} · {v.purpose} · {v.visitorPhone}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {role === "STUDENT" && v.status === "AWAITING_STUDENT" && (
-                  <>
-                    <Button size="sm" onClick={() => visitorAction(v.id, "studentConfirm")}>
-                      <CheckCircle2 className="h-3.5 w-3.5" /> Confirm visitor
-                    </Button>
-                    <Button size="sm" variant="destructive" onClick={() => visitorAction(v.id, "reject")}>
-                      Decline
-                    </Button>
-                  </>
-                )}
-                {(role === "WARDEN" || role === "ADMIN") && v.status === "PENDING_WARDEN" && (
-                  <>
-                    <Button size="sm" onClick={() => visitorAction(v.id, "approve")}>Approve</Button>
-                    <Button size="sm" variant="destructive" onClick={() => visitorAction(v.id, "reject")}>Reject</Button>
-                  </>
-                )}
-                {(role === "SECURITY" || role === "ADMIN") && v.status === "APPROVED" && (
-                  <Button size="sm" onClick={() => visitorAction(v.id, "scanIn")}>Check IN</Button>
-                )}
-                {(role === "SECURITY" || role === "ADMIN") && v.status === "IN" && (
-                  <Button size="sm" onClick={() => visitorAction(v.id, "scanOut")}>Check OUT</Button>
-                )}
-              </div>
-              {v.qrToken && ["APPROVED", "IN"].includes(v.status) && (
-                <div className="pt-2">
-                  <QrCodeDisplay value={v.qrToken} size={140} label="Visitor Pass QR" />
-                </div>
-              )}
-            </div>
-          ))}
-        </CardContent>
-      </Card>
+        )}
+      </section>
 
       {/* Night Security Requests */}
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base">Night Security Requests</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {role === "STUDENT" && (
-            <form onSubmit={addNightReq} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <Input required placeholder="Type (e.g., Escort walk)" value={nrType} onChange={(e) => setNrType(e.target.value)} className="h-9 text-xs" />
-              <Input required placeholder="Location" value={nrLoc} onChange={(e) => setNrLoc(e.target.value)} className="h-9 text-xs" />
-              <Input required type="datetime-local" value={nrTime} onChange={(e) => setNrTime(e.target.value)} className="h-9 text-xs" />
-              <Input placeholder="Note (optional)" value={nrNote} onChange={(e) => setNrNote(e.target.value)} className="h-9 text-xs" />
-              <Button type="submit" size="sm" className="sm:col-span-2">Submit Night Request</Button>
-            </form>
-          )}
-          {nightReqs.map((r) => (
-            <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2.5 text-xs">
-              <div>
-                <div className="flex items-center gap-1.5">
-                  <StatusBadge status={r.status} />
-                  <span className="font-semibold">{r.type}</span>
+      <section className="space-y-4 border-t border-border pt-8">
+        <div>
+          <h2 className="font-display text-2xl font-bold text-foreground">
+            Night request
+          </h2>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            Request an escort walk or night-time security assistance.
+          </p>
+        </div>
+
+        {role === "STUDENT" && (
+          <form
+            onSubmit={addNightReq}
+            className="grid grid-cols-1 gap-3 rounded-xl border border-border bg-panel p-5 sm:grid-cols-2"
+          >
+            <Input
+              id="nr-type"
+              required
+              placeholder="Type (e.g., Escort walk)"
+              value={nrType}
+              onChange={(e) => setNrType(e.target.value)}
+            />
+            <Input
+              id="nr-loc"
+              required
+              placeholder="Location"
+              value={nrLoc}
+              onChange={(e) => setNrLoc(e.target.value)}
+            />
+            <Input
+              id="nr-time"
+              required
+              type="datetime-local"
+              aria-label="Requested date and time"
+              value={nrTime}
+              onChange={(e) => setNrTime(e.target.value)}
+            />
+            <Input
+              id="nr-note"
+              placeholder="Note (optional)"
+              value={nrNote}
+              onChange={(e) => setNrNote(e.target.value)}
+            />
+            <Button type="submit" variant="outline" className="sm:col-span-2 sm:w-fit">
+              Submit night request
+            </Button>
+          </form>
+        )}
+
+        {nightReqs.length > 0 && (
+          <div className="divide-y divide-border border-y border-border">
+            {nightReqs.map((r) => (
+              <div
+                key={r.id}
+                className="flex flex-wrap items-center justify-between gap-3 py-4"
+              >
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StatusBadge status={r.status} />
+                    <span className="text-base font-semibold text-foreground">
+                      {r.type}
+                    </span>
+                  </div>
+                  <p className="text-sm text-muted-foreground">
+                    {r.location} · {formatIstDateTime(r.requestedFor)} IST
+                  </p>
                 </div>
-                <p className="text-muted-foreground">
-                  {r.location} · {formatIstDateTime(r.requestedFor)} IST
-                </p>
+                {(role === "SECURITY" || role === "ADMIN") && (
+                  <div className="flex gap-2">
+                    {r.status === "REQUESTED" && (
+                      <Button
+                        size="sm"
+                        onClick={async () => {
+                          await fetch("/api/safety/night-requests", {
+                            method: "PATCH",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ id: r.id, toStatus: "ACCEPTED" }),
+                          });
+                          load();
+                        }}
+                      >
+                        Accept
+                      </Button>
+                    )}
+                    {r.status === "ACCEPTED" && (
+                      <Button
+                        size="sm"
+                        onClick={async () => {
+                          await fetch("/api/safety/night-requests", {
+                            method: "PATCH",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ id: r.id, toStatus: "COMPLETED" }),
+                          });
+                          load();
+                        }}
+                      >
+                        Complete
+                      </Button>
+                    )}
+                  </div>
+                )}
               </div>
-              {(role === "SECURITY" || role === "ADMIN") && (
-                <div className="flex gap-1.5">
-                  {r.status === "REQUESTED" && (
-                    <Button
-                      size="sm"
-                      onClick={async () => {
-                        await fetch("/api/safety/night-requests", {
-                          method: "PATCH",
-                          headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({ id: r.id, toStatus: "ACCEPTED" }),
-                        });
-                        load();
-                      }}
-                    >
-                      Accept
-                    </Button>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Visitors */}
+      <section className="space-y-4 border-t border-border pt-8">
+        <div>
+          <h2 className="font-display text-2xl font-bold text-foreground">Visitor</h2>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            Pre-request a visitor pass or confirm an unannounced visitor logged by security.
+          </p>
+        </div>
+
+        <form
+          onSubmit={addVisitor}
+          className="grid grid-cols-1 gap-3 rounded-xl border border-border bg-panel p-5 sm:grid-cols-2"
+        >
+          {(role === "SECURITY" || role === "ADMIN") && (
+            <Input
+              id="v-student"
+              placeholder="Student email or roll number (for unannounced)"
+              value={vStudent}
+              onChange={(e) => setVStudent(e.target.value)}
+              className="sm:col-span-2"
+            />
+          )}
+          <Input
+            id="v-name"
+            required
+            placeholder="Visitor name"
+            value={vName}
+            onChange={(e) => setVName(e.target.value)}
+          />
+          <Input
+            id="v-phone"
+            required
+            placeholder="Visitor phone"
+            value={vPhone}
+            onChange={(e) => setVPhone(e.target.value)}
+          />
+          <Input
+            id="v-rel"
+            required
+            placeholder="Relation"
+            value={vRel}
+            onChange={(e) => setVRel(e.target.value)}
+          />
+          <Input
+            id="v-purpose"
+            required
+            placeholder="Purpose"
+            value={vPurpose}
+            onChange={(e) => setVPurpose(e.target.value)}
+          />
+          <Input
+            id="v-time"
+            required
+            type="datetime-local"
+            aria-label="Expected arrival date and time"
+            value={vTime}
+            onChange={(e) => setVTime(e.target.value)}
+          />
+          <Button type="submit" variant="outline">
+            Request visitor pass
+          </Button>
+        </form>
+
+        {visitors.length > 0 && (
+          <div className="divide-y divide-border border-y border-border">
+            {visitors.map((v) => (
+              <div key={v.id} className="space-y-3 py-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StatusBadge status={v.status} />
+                    <span className="text-base font-semibold text-foreground">
+                      {v.visitorName}
+                    </span>
+                    {v.initiatedBy === "SECURITY" && (
+                      <span className="text-xs font-semibold text-amber-text">
+                        Unannounced
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-xs text-muted-foreground">
+                    {formatIstDateTime(v.expectedAt)} IST
+                  </span>
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  For {v.studentName} · {v.relation} · {v.purpose} · {v.visitorPhone}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {role === "STUDENT" && v.status === "AWAITING_STUDENT" && (
+                    <>
+                      <Button
+                        size="sm"
+                        onClick={() => visitorAction(v.id, "studentConfirm")}
+                      >
+                        <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                        Confirm visitor
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="destructive"
+                        onClick={() => visitorAction(v.id, "reject")}
+                      >
+                        Decline
+                      </Button>
+                    </>
                   )}
-                  {r.status === "ACCEPTED" && (
-                    <Button
-                      size="sm"
-                      onClick={async () => {
-                        await fetch("/api/safety/night-requests", {
-                          method: "PATCH",
-                          headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({ id: r.id, toStatus: "COMPLETED" }),
-                        });
-                        load();
-                      }}
-                    >
-                      Complete
+                  {(role === "WARDEN" || role === "ADMIN") &&
+                    v.status === "PENDING_WARDEN" && (
+                      <>
+                        <Button size="sm" onClick={() => visitorAction(v.id, "approve")}>
+                          Approve
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          onClick={() => visitorAction(v.id, "reject")}
+                        >
+                          Reject
+                        </Button>
+                      </>
+                    )}
+                  {(role === "SECURITY" || role === "ADMIN") &&
+                    v.status === "APPROVED" && (
+                      <Button size="sm" onClick={() => visitorAction(v.id, "scanIn")}>
+                        Check in
+                      </Button>
+                    )}
+                  {(role === "SECURITY" || role === "ADMIN") && v.status === "IN" && (
+                    <Button size="sm" onClick={() => visitorAction(v.id, "scanOut")}>
+                      Check out
                     </Button>
                   )}
                 </div>
-              )}
-            </div>
-          ))}
-        </CardContent>
-      </Card>
+                {v.qrToken && ["APPROVED", "IN"].includes(v.status) && (
+                  <div className="max-w-xs pt-2">
+                    <QrCodeDisplay value={v.qrToken} size={180} label="Visitor pass QR" />
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       {/* Incident Reports */}
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base">Incident Reports</CardTitle>
-          <CardDescription>Visible only to the reporter, wardens, security, and admin.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <form onSubmit={addIncident} className="space-y-2">
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <Input required placeholder="Incident title" value={iTitle} onChange={(e) => setITitle(e.target.value)} className="h-9 text-xs" />
-              <Input required placeholder="Location" value={iLoc} onChange={(e) => setILoc(e.target.value)} className="h-9 text-xs" />
-            </div>
-            <Textarea required minLength={10} placeholder="Describe what happened..." value={iDesc} onChange={(e) => setIDesc(e.target.value)} className="min-h-[60px] text-xs" />
-            <Button type="submit" size="sm">Report Incident</Button>
-          </form>
-          {incidents.map((inc) => (
-            <div key={inc.id} className="rounded-lg border p-2.5 text-xs space-y-1">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5">
-                  <StatusBadge status={inc.status} />
-                  <span className="font-semibold">{inc.title}</span>
+      <section className="space-y-4 border-t border-border pt-8">
+        <div>
+          <h2 className="font-display text-2xl font-bold text-foreground">Incident</h2>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            Visible only to the reporter, wardens, security and admin.
+          </p>
+        </div>
+
+        <form
+          onSubmit={addIncident}
+          className="space-y-3 rounded-xl border border-border bg-panel p-5"
+        >
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Input
+              id="inc-title"
+              required
+              placeholder="Incident title"
+              value={iTitle}
+              onChange={(e) => setITitle(e.target.value)}
+            />
+            <Input
+              id="inc-loc"
+              required
+              placeholder="Location"
+              value={iLoc}
+              onChange={(e) => setILoc(e.target.value)}
+            />
+          </div>
+          <Textarea
+            id="inc-desc"
+            required
+            minLength={10}
+            placeholder="Describe what happened…"
+            value={iDesc}
+            onChange={(e) => setIDesc(e.target.value)}
+          />
+          <Button type="submit" variant="outline">
+            Report incident
+          </Button>
+        </form>
+
+        {incidents.length > 0 && (
+          <div className="divide-y divide-border border-y border-border">
+            {incidents.map((inc) => (
+              <div key={inc.id} className="space-y-2 py-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StatusBadge status={inc.status} />
+                    <span className="text-base font-semibold text-foreground">
+                      {inc.title}
+                    </span>
+                  </div>
+                  <span className="text-xs text-muted-foreground">
+                    {formatIstDateTime(inc.createdAt)} IST
+                  </span>
                 </div>
-                <span className="text-muted-foreground">{formatIstDateTime(inc.createdAt)} IST</span>
-              </div>
-              <p className="text-muted-foreground">{inc.location} — {inc.description}</p>
-              {isStaff && inc.status !== "RESOLVED" && (
-                <div className="flex gap-1.5 pt-1">
+                <p className="text-sm text-muted-foreground">
+                  {inc.location} — {inc.description}
+                </p>
+                {isStaff && inc.status !== "RESOLVED" && (
                   <Button
                     size="sm"
                     variant="outline"
@@ -390,19 +619,23 @@ export default function SafetyPage() {
                       await fetch("/api/safety/incidents", {
                         method: "PATCH",
                         headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ id: inc.id, toStatus: "RESOLVED", note: "Resolved" }),
+                        body: JSON.stringify({
+                          id: inc.id,
+                          toStatus: "RESOLVED",
+                          note: "Resolved",
+                        }),
                       });
                       load();
                     }}
                   >
-                    Mark Resolved
+                    Mark resolved
                   </Button>
-                </div>
-              )}
-            </div>
-          ))}
-        </CardContent>
-      </Card>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }
