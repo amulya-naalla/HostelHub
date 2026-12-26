@@ -63,10 +63,10 @@ export function LoginClient({ demoMode }: { demoMode: boolean }) {
         />
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-t from-background via-background/45 to-transparent"
+          className="absolute inset-0 bg-gradient-to-t from-background via-background/70 to-transparent"
         />
         <div className="absolute inset-x-0 bottom-0 p-5 sm:p-8 lg:p-12">
-          <p className="max-w-xl font-display text-3xl font-bold leading-[1.05] tracking-[-0.02em] text-foreground sm:text-4xl lg:text-[56px]">
+          <p className="max-w-xl font-display text-3xl font-bold leading-[1.12] tracking-[-0.02em] text-foreground sm:text-4xl lg:text-[56px]">
             Your room&apos;s up there somewhere.
           </p>
         </div>
