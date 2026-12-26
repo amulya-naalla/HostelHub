@@ -108,12 +108,6 @@ export function AppShell({
   const navItems = user.role === "STUDENT" ? STUDENT_NAV : getStaffNav(user.role);
 
   useEffect(() => {
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
-    }
-  }, []);
-
-  useEffect(() => {
     let active = true;
     const poll = async () => {
       try {

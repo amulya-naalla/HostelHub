@@ -520,7 +520,7 @@ export function LandingPage() {
         {/* Scene 1: Dusk Hero — Text LEFT */}
         <section
           id="scene-hero"
-          className="flex min-h-[100svh] flex-col justify-end px-5 pb-16 pt-24 sm:justify-center sm:px-10 sm:pb-20 lg:px-14"
+          className="flex min-h-[100svh] flex-col justify-end px-5 pb-24 pt-24 sm:justify-center sm:px-10 sm:pb-20 lg:px-14"
         >
           <div className="hold-content mx-auto w-full max-w-[1440px] will-change-transform">
             <div className="max-w-xl space-y-5 sm:pt-8">
@@ -567,7 +567,7 @@ export function LandingPage() {
         {/* Scene 2: Corridor / Complaints — Light Card LEFT, Text RIGHT */}
         <section
           id="scene-complaints"
-          className="flex min-h-[100svh] flex-col justify-end px-5 py-24 sm:justify-center sm:px-10 lg:px-14"
+          className="flex min-h-[100svh] flex-col justify-end px-5 pb-28 pt-24 sm:justify-center sm:px-10 sm:py-24 lg:px-14"
         >
           <div className="hold-content mx-auto grid w-full max-w-[1440px] grid-cols-1 items-center gap-8 will-change-transform lg:grid-cols-12">
             <div className="parallax-card order-2 will-change-transform lg:order-1 lg:col-span-5">
@@ -621,7 +621,7 @@ export function LandingPage() {
         {/* Scene 3: Mess Dining Hall — Text LEFT, Light Card RIGHT */}
         <section
           id="scene-mess"
-          className="flex min-h-[100svh] flex-col justify-end px-5 py-24 sm:justify-center sm:px-10 lg:px-14"
+          className="flex min-h-[100svh] flex-col justify-end px-5 pb-28 pt-24 sm:justify-center sm:px-10 sm:py-24 lg:px-14"
         >
           <div className="hold-content mx-auto grid w-full max-w-[1440px] grid-cols-1 items-center gap-8 will-change-transform lg:grid-cols-12">
             <div className="max-w-lg space-y-5 lg:col-span-6">
@@ -679,7 +679,7 @@ export function LandingPage() {
         {/* Scene 4: Main Gate / Outpass — Light Card LEFT, Text RIGHT */}
         <section
           id="scene-gate"
-          className="flex min-h-[100svh] flex-col justify-end px-5 py-24 sm:justify-center sm:px-10 lg:px-14"
+          className="flex min-h-[100svh] flex-col justify-end px-5 pb-28 pt-24 sm:justify-center sm:px-10 sm:py-24 lg:px-14"
         >
           <div className="hold-content mx-auto grid w-full max-w-[1440px] grid-cols-1 items-center gap-8 will-change-transform lg:grid-cols-12">
             <div className="parallax-card order-2 will-change-transform lg:order-1 lg:col-span-5">
@@ -732,7 +732,7 @@ export function LandingPage() {
         {/* Scene 5: Night Facade — Text LEFT */}
         <section
           id="scene-night"
-          className="flex min-h-[100svh] flex-col justify-end px-5 py-24 sm:justify-center sm:px-10 lg:px-14"
+          className="flex min-h-[100svh] flex-col justify-end px-5 pb-28 pt-24 sm:justify-center sm:px-10 sm:py-24 lg:px-14"
         >
           <div className="hold-content mx-auto grid w-full max-w-[1440px] grid-cols-1 items-center gap-8 will-change-transform lg:grid-cols-12">
             <div className="max-w-lg space-y-5 lg:col-span-6">
@@ -760,30 +760,32 @@ export function LandingPage() {
       {/* BRIGHT EDITORIAL OVERVIEW SECTION (Static warm alabaster, no moving background) */}
       <OverviewSection />
 
-      {/* Slim tour progress bar with clickable stop names */}
+      {/* Slim tour progress bar with clickable stop names (fits cleanly at 360px) */}
       {!inOverview && (
         <nav
           aria-label="Campus tour stops"
-          className="fixed inset-x-0 bottom-4 z-40 flex justify-center px-4"
+          className="fixed inset-x-0 bottom-4 z-40 flex justify-center px-3 sm:px-4"
         >
-          <div className="relative flex items-center gap-1 overflow-hidden rounded-full border border-white/10 bg-[#0b0e14]/75 px-2 py-1.5 shadow-lg backdrop-blur-md">
+          <div className="relative max-w-full overflow-hidden rounded-full border border-white/10 bg-[#0b0e14]/80 shadow-lg backdrop-blur-md">
             <div
               ref={progressFillRef}
               aria-hidden="true"
-              className="absolute inset-x-0 bottom-0 h-0.5 origin-left scale-x-0 bg-white/60 will-change-transform"
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 origin-left scale-x-0 bg-white/60 will-change-transform"
             />
-            {SCENES.map((sc, i) => (
-              <button
-                key={sc.key}
-                type="button"
-                onClick={() => scrollToId(sc.id)}
-                className={`relative whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium transition sm:px-4 ${
-                  activeScene === i ? "bg-white/15 text-white" : "text-white/60 hover:text-white"
-                }`}
-              >
-                {STOP_LABELS[i]}
-              </button>
-            ))}
+            <div className="flex items-center gap-0.5 overflow-x-auto px-1.5 py-1.5 sm:gap-1 sm:px-2">
+              {SCENES.map((sc, i) => (
+                <button
+                  key={sc.key}
+                  type="button"
+                  onClick={() => scrollToId(sc.id)}
+                  className={`relative shrink-0 whitespace-nowrap rounded-full px-2.5 py-1.5 text-xs font-medium transition sm:px-4 sm:text-sm ${
+                    activeScene === i ? "bg-white/15 text-white" : "text-white/60 hover:text-white"
+                  }`}
+                >
+                  {STOP_LABELS[i]}
+                </button>
+              ))}
+            </div>
           </div>
         </nav>
       )}
