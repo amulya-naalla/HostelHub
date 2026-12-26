@@ -3,8 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
 import localFont from "next/font/local";
 import {
   UtensilsCrossed,
@@ -19,9 +17,10 @@ import {
 import { DustOverlay, NightWindowPulse } from "./light-effects";
 import { SosDemoButton } from "./sos-demo-button";
 import { OverviewSection } from "./overview-section";
+import type { StageSceneConfig, StageState } from "./depth-scene";
 
-const DepthScene = dynamic(
-  () => import("./depth-scene").then((m) => m.DepthScene),
+const CampusDepthStage = dynamic(
+  () => import("./depth-scene").then((m) => m.CampusDepthStage),
   { ssr: false }
 );
 
@@ -41,76 +40,97 @@ const instrument = localFont({
 
 const STOP_LABELS = ["Hero", "Complaints", "Mess", "Outpass", "Safety"];
 
-const SCENES = [
+interface LandingScene extends StageSceneConfig {
+  id: string;
+  textSide: "left" | "right";
+}
+
+const SCENES: LandingScene[] = [
   {
     id: "scene-hero",
-    key: "hero" as const,
+    key: "hero",
     imageSrc: "/landing/hero.webp",
     depthSrc: "/landing/hero-depth.png",
-    fallbackSrc: "/landing/hero.avif",
     alt: "Curved hostel buildings on campus at dusk",
     warmGlow: 0.45,
     redPulse: 0,
-    textSide: "left" as const,
+    textSide: "left",
   },
   {
     id: "scene-complaints",
-    key: "complaints" as const,
+    key: "complaints",
     imageSrc: "/landing/complaints.webp",
     depthSrc: "/landing/complaints-depth.png",
-    fallbackSrc: "/landing/complaints.avif",
     alt: "Sunlit hostel interior corridor with ceiling fans and study bay",
     warmGlow: 0,
     redPulse: 0,
-    textSide: "right" as const,
+    textSide: "right",
   },
   {
     id: "scene-mess",
-    key: "mess" as const,
+    key: "mess",
     imageSrc: "/landing/mess.webp",
     depthSrc: "/landing/mess-depth.png",
-    fallbackSrc: "/landing/mess.avif",
     alt: "Bright modern campus dining and mess hall with wooden tables and serving counter",
     warmGlow: 0,
     redPulse: 0,
-    textSide: "left" as const,
+    textSide: "left",
   },
   {
     id: "scene-gate",
-    key: "gate" as const,
+    key: "gate",
     imageSrc: "/landing/gate.webp",
     depthSrc: "/landing/gate-depth.png",
-    fallbackSrc: "/landing/gate.avif",
     alt: "Campus main gate arch with hostel blocks behind",
     warmGlow: 0.12,
     redPulse: 0,
-    textSide: "right" as const,
+    textSide: "right",
   },
   {
     id: "scene-night",
-    key: "night" as const,
+    key: "night",
     imageSrc: "/landing/night.webp",
     depthSrc: "/landing/night-depth.png",
-    fallbackSrc: "/landing/night.avif",
     alt: "Hostel building at night with lit rooms and one glowing red window",
     warmGlow: 0.55,
     redPulse: 1,
-    textSide: "left" as const,
+    textSide: "left",
   },
 ];
+
+const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+const smooth = (a: number, b: number, x: number) => {
+  const t = clamp01((x - a) / (b - a));
+  return t * t * (3 - 2 * t);
+};
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 export function LandingPage() {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const bgLayerRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const pointerRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
-  const scrollRef = useRef<number[]>([0.5, 0.5, 0.5, 0.5, 0.5]);
+  const backdropRef = useRef<HTMLDivElement | null>(null);
+  const scrimLeftRef = useRef<HTMLDivElement | null>(null);
+  const scrimRightRef = useRef<HTMLDivElement | null>(null);
   const progressFillRef = useRef<HTMLDivElement | null>(null);
+
+  const pointerRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const stageRef = useRef<StageState>({
+    fromIdx: 0,
+    toIdx: 0,
+    fromX: 0,
+    toX: 1.05,
+    fromScale: 1.06,
+    toScale: 1.06,
+    scroll: 0.35,
+    activeIdx: 0,
+    paused: false,
+  });
 
   const [activeScene, setActiveScene] = useState(0);
   const [inOverview, setInOverview] = useState(false);
   const [scrolledHeader, setScrolledHeader] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
-  const [hasHeroVideo, setHasHeroVideo] = useState(false);
+  const [webglActive, setWebglActive] = useState(false);
 
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -118,16 +138,6 @@ export function LandingPage() {
     const handler = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
     mq.addEventListener("change", handler);
     return () => mq.removeEventListener("change", handler);
-  }, []);
-
-  useEffect(() => {
-    fetch("/landing/hero.mp4", { method: "HEAD" })
-      .then((res) => {
-        if (res.ok && res.headers.get("content-type")?.includes("video")) {
-          setHasHeroVideo(true);
-        }
-      })
-      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -140,268 +150,239 @@ export function LandingPage() {
     return () => window.removeEventListener("pointermove", onMove);
   }, [reducedMotion]);
 
-  // Real vertical scroll with smooth, consistent zoom-in -> hold -> zoom-out backgrounds
+  // Single rAF-coalesced scroll driver: one source of truth for camera, fallback
+  // layers, directional scrims, progress bar, and each scene's content visibility.
   useEffect(() => {
-    gsap.registerPlugin(ScrollTrigger);
+    type Seg = { kind: "hold" | "leg"; idx: number; start: number; end: number };
+    let segs: Seg[] = [];
+    let trackTop = 0;
+    let progressDenom = 1;
+    let contentEls: (HTMLElement | null)[] = [];
+    let cardEls: (HTMLElement | null)[] = [];
 
-    const ctx = gsap.context(() => {
-      ScrollTrigger.create({
-        start: 40,
-        end: "max",
-        onToggle: (self) => setScrolledHeader(self.isActive),
+    let lastActive = -1;
+    let lastInOverview = false;
+    let lastScrolledHeader = false;
+    let raf = 0;
+
+    const mainEl = document.getElementById("story-sections");
+    const overviewEl = document.getElementById("overview");
+    const legs = Array.from(document.querySelectorAll<HTMLElement>(".tour-leg"));
+
+    const measure = () => {
+      if (!mainEl) return;
+      trackTop = mainEl.getBoundingClientRect().top + window.scrollY;
+      segs = [];
+      contentEls = SCENES.map(
+        (sc) => document.getElementById(sc.id)?.querySelector<HTMLElement>(".hold-content") ?? null
+      );
+      cardEls = SCENES.map(
+        (sc) => document.getElementById(sc.id)?.querySelector<HTMLElement>(".parallax-card") ?? null
+      );
+
+      let cursor = 0;
+      SCENES.forEach((sc, i) => {
+        const hold = document.getElementById(sc.id);
+        if (!hold) return;
+        const holdH = hold.offsetHeight;
+        segs.push({ kind: "hold", idx: i, start: cursor, end: cursor + holdH });
+        cursor += holdH;
+
+        const leg = legs[i];
+        if (leg && i < SCENES.length - 1) {
+          const legH = leg.offsetHeight || window.innerHeight * 0.38;
+          segs.push({ kind: "leg", idx: i, start: cursor, end: cursor + legH });
+          cursor += legH;
+        }
       });
 
-      const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
-      const smooth = (a: number, b: number, x: number) => {
-        const t = clamp01((x - a) / (b - a));
-        return t * t * (3 - 2 * t);
-      };
-      const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+      const lastSeg = segs[segs.length - 1];
+      progressDenom = Math.max(1, lastSeg ? lastSeg.start : 1);
+    };
 
-      const mobileQuery = window.matchMedia("(max-width: 767px)");
+    const setFallbackLayer = (idx: number, xPct: number, scale: number, opacity: number) => {
+      const layer = bgLayerRefs.current[idx];
+      if (!layer) return;
+      layer.style.opacity = opacity.toFixed(3);
+      layer.style.transform = `translate3d(${xPct.toFixed(2)}%, 0, 0) scale(${scale.toFixed(4)})`;
+    };
 
-      // --- Campus tour camera driver ---------------------------------------
-      // The track alternates 100svh hold sections with .tour-leg spacers.
-      // One scrubbed ScrollTrigger maps scroll position to camera moves, so
-      // scrolling back reverses everything. Layers keep scale >= 1 and overlap
-      // during travel, so no frame is ever uncovered.
-      type Seg = { kind: "hold" | "leg"; idx: number; start: number; end: number };
-      let segs: Seg[] = [];
-      let contentEls: (HTMLElement | null)[] = [];
-      let trackTop = 0;
-      let lastActive = -1;
+    const setContentState = (idx: number, opacity: number, yPx: number) => {
+      const el = contentEls[idx];
+      if (!el) return;
+      el.style.opacity = opacity.toFixed(3);
+      el.style.transform = reducedMotion ? "none" : `translate3d(0, ${yPx.toFixed(1)}px, 0)`;
+    };
 
-      const measure = () => {
-        const main = document.getElementById("story-sections");
-        if (!main) return;
-        trackTop = main.getBoundingClientRect().top + window.scrollY;
-        segs = [];
-        contentEls = SCENES.map((sc) =>
-          document.getElementById(sc.id)?.querySelector<HTMLElement>(".hold-content") ?? null
-        );
-        let cursor = trackTop;
-        const legs = Array.from(document.querySelectorAll<HTMLElement>(".tour-leg"));
-        SCENES.forEach((sc, i) => {
-          const hold = document.getElementById(sc.id);
-          if (!hold) return;
-          const holdH = hold.offsetHeight;
-          segs.push({ kind: "hold", idx: i, start: cursor, end: cursor + holdH });
-          cursor += holdH;
-          const leg = legs[i];
-          if (leg && i < SCENES.length - 1) {
-            const legH = leg.offsetHeight || window.innerHeight * 0.6;
-            segs.push({ kind: "leg", idx: i, start: cursor, end: cursor + legH });
-            cursor += legH;
-          }
-        });
-      };
+    const applyFrame = () => {
+      raf = 0;
+      if (!segs.length) return;
 
-      const setLayer = (
-        idx: number,
-        x: number,
-        scale: number,
-        rot: number,
-        blur: number,
-        opacity: number
-      ) => {
-        const layer = bgLayerRefs.current[idx];
-        if (!layer) return;
-        layer.style.opacity = opacity.toFixed(4);
-        layer.style.transform = `translate3d(${x.toFixed(3)}%, 0, 0) rotateY(${rot.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
-        layer.style.filter = blur > 0.2 ? `blur(${blur.toFixed(2)}px)` : "none";
-      };
+      const scrollY = window.scrollY;
+      const pos = Math.max(0, scrollY - trackTop);
 
-      const update = () => {
-        if (!segs.length) return;
-        const pos = window.scrollY - trackTop;
-        let seg = segs[segs.length - 1];
-        for (const s of segs) {
-          if (pos < s.end) {
-            seg = s;
-            break;
-          }
+      const nextScrolled = scrollY > 40;
+      if (nextScrolled !== lastScrolledHeader) {
+        lastScrolledHeader = nextScrolled;
+        setScrolledHeader(nextScrolled);
+      }
+
+      const nextOverview = overviewEl
+        ? overviewEl.getBoundingClientRect().top <= window.innerHeight * 0.65
+        : false;
+      const backdropCovered = overviewEl
+        ? overviewEl.getBoundingClientRect().top <= 0
+        : false;
+      if (nextOverview !== lastInOverview) {
+        lastInOverview = nextOverview;
+        setInOverview(nextOverview);
+      }
+      stageRef.current.paused = reducedMotion || backdropCovered;
+      if (backdropRef.current) {
+        backdropRef.current.style.visibility = backdropCovered ? "hidden" : "visible";
+      }
+
+      let seg = segs[segs.length - 1];
+      for (const s of segs) {
+        if (pos < s.end) {
+          seg = s;
+          break;
         }
+      }
 
-        const simple = reducedMotion;
-        const no3d = reducedMotion || mobileQuery.matches;
-        scrollRef.current.fill(0.5);
+      let active = seg.idx;
+      let leftScrim = 1;
 
-        if (seg.kind === "hold") {
-          const p = clamp01((pos - seg.start) / Math.max(1, seg.end - seg.start));
-          const idx = seg.idx;
-          scrollRef.current[idx] = 0.3 + 0.4 * p;
-          if (simple) {
-            SCENES.forEach((_, k) => {
-              setLayer(k, 0, 1, 0, 0, k === idx ? 1 : 0);
-            });
+      if (seg.kind === "hold") {
+        const p = clamp01((pos - seg.start) / Math.max(1, seg.end - seg.start));
+        const idx = seg.idx;
+        const holdScale = reducedMotion ? 1 : lerp(1.06, 1.1, p);
+
+        stageRef.current.fromIdx = idx;
+        stageRef.current.toIdx = idx;
+        stageRef.current.fromX = 0;
+        stageRef.current.toX = 1.05;
+        stageRef.current.fromScale = holdScale;
+        stageRef.current.toScale = 1.06;
+        stageRef.current.scroll = 0.25 + 0.5 * p;
+        stageRef.current.activeIdx = idx;
+
+        SCENES.forEach((_, k) => {
+          if (reducedMotion) {
+            setFallbackLayer(k, 0, 1, k === idx ? 1 : 0);
           } else {
-            const scale = lerp(1.15, 1.22, p);
-            SCENES.forEach((_, k) => {
-              if (k === idx) setLayer(k, 0, scale, 0, 0, 1);
-              else setLayer(k, k < idx ? -105 : 105, 1, 0, 0, 1);
-            });
+            setFallbackLayer(k, k === idx ? 0 : k < idx ? -102 : 102, k === idx ? holdScale : 1, 1);
           }
-          if (lastActive !== idx) {
-            lastActive = idx;
-            setActiveScene(idx);
-          }
-          const fade =
-            idx === 0
-              ? 1 - smooth(0.96, 1, p)
-              : smooth(0.02, 0.18, p) * (1 - smooth(0.96, 1, p));
-          contentEls.forEach((el, k) => {
-            if (el) el.style.opacity = k === idx ? fade.toFixed(3) : "0";
-          });
-        } else {
-          const p = clamp01((pos - seg.start) / Math.max(1, seg.end - seg.start));
-          const from = seg.idx;
-          const to = seg.idx + 1;
-          const se = smooth(0.18, 0.82, p);
-          const tilt = no3d ? 0 : 5 * Math.sin(Math.PI * se);
-          const blur = no3d ? 0 : 6 * Math.sin(Math.PI * p);
-          if (simple) {
-            const a = smooth(0, 1, p);
-            SCENES.forEach((_, k) => {
-              if (k === from) setLayer(k, 0, 1, 0, 0, 1 - a);
-              else if (k === to) setLayer(k, 0, 1, 0, 0, a);
-              else setLayer(k, 0, 1, 0, 0, 0);
-            });
-          } else {
-            const outScale = lerp(1.22, 1.02, smooth(0, 0.55, p));
-            const inScale = lerp(1.0, 1.15, smooth(0.45, 1, p));
-            SCENES.forEach((_, k) => {
-              if (k === from) setLayer(k, -100 * se, outScale, tilt, blur, 1);
-              else if (k === to) setLayer(k, 100 * (1 - se), inScale, tilt, blur, 1);
-              else setLayer(k, k < from ? -105 : 105, 1, 0, 0, 1);
-            });
-          }
-          const active = p > 0.5 ? to : from;
-          if (lastActive !== active) {
-            lastActive = active;
-            setActiveScene(active);
-          }
-          contentEls.forEach((el) => {
-            if (el) el.style.opacity = "0";
-          });
-        }
-
-        if (progressFillRef.current) {
-          const last = segs[segs.length - 1];
-          const total = Math.max(1, last.end - trackTop);
-          progressFillRef.current.style.transform = `scaleX(${clamp01(pos / total).toFixed(4)})`;
-        }
-      };
-
-      measure();
-      update();
-
-      ScrollTrigger.create({
-        start: 0,
-        end: "max",
-        onUpdate: update,
-        onRefresh: () => {
-          measure();
-          update();
-        },
-      });
-
-      if (!reducedMotion) {
-        // Hero crisp entrance (starts readable at opacity 1)
-        gsap.from("#scene-hero .hero-in", {
-          y: 18,
-          duration: 0.75,
-          ease: "power3.out",
-          stagger: 0.06,
-          clearProps: "transform",
-        });
-
-        // Vertical parallax + smooth text reveal for every subsequent story section
-        SCENES.slice(1).forEach((sc) => {
-          const el = document.getElementById(sc.id);
-          if (!el) return;
-
-          const card = el.querySelector(".parallax-card");
+          // Every stop stays fully visible for its entire hold (including nav pill clicks!)
+          setContentState(k, k === idx ? 1 : 0, 0);
+          const card = cardEls[k];
           if (card) {
-            gsap.fromTo(
-              card,
-              { y: 42 },
-              {
-                y: -22,
-                ease: "none",
-                scrollTrigger: {
-                  trigger: el,
-                  start: "top 95%",
-                  end: "bottom 10%",
-                  scrub: 0.5,
-                },
-              }
-            );
-          }
-
-          const copy = el.querySelectorAll(".sec-reveal");
-          if (copy.length > 0) {
-            gsap.fromTo(
-              copy,
-              { y: 30, opacity: 0 },
-              {
-                y: 0,
-                opacity: 1,
-                duration: 0.72,
-                ease: "power3.out",
-                stagger: 0.08,
-                scrollTrigger: {
-                  trigger: el,
-                  start: "top 74%",
-                  toggleActions: "play none none reverse",
-                },
-              }
-            );
+            card.style.transform =
+              !reducedMotion && k === idx
+                ? `translate3d(0, ${lerp(14, -14, p).toFixed(1)}px, 0)`
+                : "translate3d(0, 0, 0)";
           }
         });
-      }
 
-      // Overview section transitions cleanly to crisp static alabaster canvas
-      const overviewEl = document.getElementById("overview");
-      if (overviewEl) {
-        ScrollTrigger.create({
-          trigger: overviewEl,
-          start: "top 65%",
-          end: "bottom bottom",
-          onEnter: () => setInOverview(true),
-          onLeaveBack: () => setInOverview(false),
-        });
+        active = idx;
+        leftScrim = SCENES[idx].textSide === "left" ? 1 : 0;
+      } else {
+        const p = clamp01((pos - seg.start) / Math.max(1, seg.end - seg.start));
+        const from = seg.idx;
+        const to = seg.idx + 1;
+        const se = smooth(0.08, 0.92, p);
+        const outScale = reducedMotion ? 1 : lerp(1.1, 1.045, p);
+        const inScale = reducedMotion ? 1 : lerp(1.045, 1.06, p);
 
-        if (!reducedMotion) {
-          gsap.fromTo(
-            overviewEl.querySelectorAll(".ov-reveal"),
-            { y: 26, opacity: 0 },
-            {
-              y: 0,
-              opacity: 1,
-              duration: 0.65,
-              ease: "power2.out",
-              stagger: 0.06,
-              scrollTrigger: {
-                trigger: overviewEl,
-                start: "top 78%",
-                toggleActions: "play none none none",
-              },
+        stageRef.current.fromIdx = from;
+        stageRef.current.toIdx = to;
+        stageRef.current.fromX = reducedMotion ? 0 : -se;
+        stageRef.current.toX = reducedMotion ? 0 : 1 - se;
+        stageRef.current.fromScale = outScale;
+        stageRef.current.toScale = inScale;
+        stageRef.current.scroll = 0.5;
+        active = p >= 0.45 ? to : from;
+        stageRef.current.activeIdx = active;
+
+        SCENES.forEach((_, k) => {
+          if (reducedMotion) {
+            const fade = smooth(0, 1, p);
+            setFallbackLayer(k, 0, 1, k === from ? 1 - fade : k === to ? fade : 0);
+          } else if (k === from) {
+            setFallbackLayer(k, -100 * se, outScale, 1);
+          } else if (k === to) {
+            setFallbackLayer(k, 100 * (1 - se), inScale, 1);
+          } else {
+            setFallbackLayer(k, k < from ? -102 : 102, 1, 1);
+          }
+
+          // Outgoing fades cleanly as it departs; incoming is ALREADY visible
+          // as soon as its tab highlights and hits full opacity before arrival!
+          if (k === from) {
+            const outOp = 1 - smooth(0, 0.34, p);
+            setContentState(k, outOp, lerp(0, -16, smooth(0, 0.34, p)));
+          } else if (k === to) {
+            const inT = smooth(0.32, 0.72, p);
+            setContentState(k, inT, lerp(20, 0, inT));
+            const card = cardEls[k];
+            if (card && !reducedMotion) {
+              card.style.transform = `translate3d(0, ${lerp(24, 14, inT).toFixed(1)}px, 0)`;
             }
-          );
-        }
-      }
-    }, rootRef);
+          } else {
+            setContentState(k, 0, 0);
+          }
+        });
 
-    return () => ctx.revert();
+        const fromLeft = SCENES[from].textSide === "left" ? 1 : 0;
+        const toLeft = SCENES[to].textSide === "left" ? 1 : 0;
+        leftScrim = lerp(fromLeft, toLeft, smooth(0.25, 0.75, p));
+      }
+
+      if (scrimLeftRef.current) scrimLeftRef.current.style.opacity = leftScrim.toFixed(3);
+      if (scrimRightRef.current) scrimRightRef.current.style.opacity = (1 - leftScrim).toFixed(3);
+
+      if (lastActive !== active) {
+        lastActive = active;
+        setActiveScene(active);
+      }
+
+      if (progressFillRef.current) {
+        progressFillRef.current.style.transform = `scaleX(${clamp01(pos / progressDenom).toFixed(4)})`;
+      }
+    };
+
+    const schedule = () => {
+      if (!raf) raf = requestAnimationFrame(applyFrame);
+    };
+
+    const onResize = () => {
+      measure();
+      schedule();
+    };
+
+    measure();
+    applyFrame();
+
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(onResize) : null;
+    if (ro && mainEl) ro.observe(mainEl);
+
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", onResize, { passive: true });
+
+    return () => {
+      if (raf) cancelAnimationFrame(raf);
+      ro?.disconnect();
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", onResize);
+    };
   }, [reducedMotion]);
 
   const scrollToId = (id: string) => {
     document.getElementById(id)?.scrollIntoView({
       behavior: reducedMotion ? "auto" : "smooth",
+      block: "start",
     });
   };
-
-  const activeSide = SCENES[activeScene]?.textSide ?? "left";
 
   return (
     <div
@@ -409,76 +390,56 @@ export function LandingPage() {
       className={`${bricolage.variable} ${instrument.variable} relative min-h-screen w-full overflow-x-clip bg-[#07090e] text-white selection:bg-[#a34427]/30`}
       style={{ fontFamily: "var(--font-instrument), system-ui, sans-serif" }}
     >
-      {/* FIXED ARCHITECTURAL BACKDROP (only active during the 5 story scenes; hidden behind Overview) */}
+      {/* FIXED ARCHITECTURAL BACKDROP — single shared WebGL stage over instant CSS fallback images */}
       <div
+        ref={backdropRef}
         aria-hidden="true"
-        className={`pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#07090e] transition-opacity duration-500 ${
-          inOverview ? "opacity-0" : "opacity-100"
-        }`}
-        style={{ perspective: "1200px" }}
+        className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#07090e]"
       >
-        {SCENES.map((sc, idx) => {
-          const isNear = Math.abs(activeScene - idx) <= 1;
-          return (
-            <div
-              key={sc.key}
-              ref={(el) => {
-                bgLayerRefs.current[idx] = el;
-              }}
-              className="absolute inset-0 overflow-hidden will-change-transform"
-              style={{
-                opacity: 1,
-                transform:
-                  idx === 0
-                    ? "translate3d(0, 0, 0) scale(1.15)"
-                    : "translate3d(105%, 0, 0) scale(1)",
-                transformOrigin: "50% 50%",
-              }}
-            >
-              {isNear ? (
-                sc.key === "hero" && hasHeroVideo && !reducedMotion ? (
-                  <video
-                    src="/landing/hero.mp4"
-                    poster={sc.fallbackSrc}
-                    autoPlay
-                    muted
-                    loop
-                    playsInline
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <DepthScene
-                    imageSrc={sc.imageSrc}
-                    depthSrc={sc.depthSrc}
-                    fallbackSrc={sc.fallbackSrc}
-                    alt={sc.alt}
-                    pointerRef={pointerRef}
-                    scrollRef={scrollRef}
-                    sceneIndex={idx}
-                    warmGlow={sc.warmGlow}
-                    redPulse={sc.redPulse}
-                    reducedMotion={reducedMotion}
-                    priority={idx === 0}
-                  />
-                )
-              ) : null}
-            </div>
-          );
-        })}
+        {/* Lightweight preloaded <img> stack serves as instant first paint & non-WebGL fallback */}
+        {SCENES.map((sc, idx) => (
+          <div
+            key={sc.key}
+            ref={(el) => {
+              bgLayerRefs.current[idx] = el;
+            }}
+            className={`absolute inset-0 overflow-hidden will-change-transform ${
+              idx === 0 ? "opacity-100" : "opacity-0"
+            }`}
+          >
+            <img
+              src={sc.imageSrc}
+              alt={sc.alt}
+              decoding={idx === 0 ? "sync" : "async"}
+              fetchPriority={idx === 0 ? "high" : "low"}
+              loading="eager"
+              className="h-full w-full object-cover object-[60%_center] sm:object-center"
+            />
+          </div>
+        ))}
 
-        {/* Directional Gradient Scrim — dark on the text side only, fades by 60% width */}
+        {/* Single shared WebGL depth-parallax stage (replaces 3 separate Canvas loops) */}
+        <CampusDepthStage
+          scenes={SCENES}
+          stageRef={stageRef}
+          pointerRef={pointerRef}
+          reducedMotion={reducedMotion}
+          onWebglStatus={setWebglActive}
+        />
+
+        {/* Directional Gradient Scrims — synced directly in rAF with slide direction */}
         <div
-          className="absolute inset-0 hidden transition-opacity duration-700 sm:block"
+          ref={scrimLeftRef}
+          className="absolute inset-0 hidden opacity-100 sm:block"
           style={{
-            opacity: activeSide === "left" ? 1 : 0,
             background:
               "linear-gradient(90deg, rgba(8,10,18,0.82) 0%, rgba(8,10,18,0.55) 32%, rgba(8,10,18,0.18) 52%, transparent 60%)",
           }}
         />
         <div
-          className="absolute inset-0 hidden transition-opacity duration-700 sm:block"
+          ref={scrimRightRef}
+          className="absolute inset-0 hidden opacity-0 sm:block"
           style={{
-            opacity: activeSide === "right" ? 1 : 0,
             background:
               "linear-gradient(270deg, rgba(8,10,18,0.82) 0%, rgba(8,10,18,0.55) 32%, rgba(8,10,18,0.18) 52%, transparent 60%)",
           }}
@@ -494,7 +455,10 @@ export function LandingPage() {
 
       {/* Atmospheric Light Details */}
       <DustOverlay active={activeScene === 0 && !inOverview} reducedMotion={reducedMotion} />
-      <NightWindowPulse active={activeScene === 4 && !inOverview} reducedMotion={reducedMotion} />
+      <NightWindowPulse
+        active={activeScene === 4 && !inOverview && !webglActive}
+        reducedMotion={reducedMotion}
+      />
 
       {/* Dark top gradient behind the nav so it always reads over photos */}
       <div
@@ -502,13 +466,13 @@ export function LandingPage() {
         className="pointer-events-none fixed inset-x-0 top-0 z-40 h-28 bg-gradient-to-b from-[rgba(8,10,18,0.85)] to-transparent"
       />
 
-      {/* Minimal Fixed Top Header — adapts cleanly over bright Overview section */}
+      {/* Minimal Fixed Top Header */}
       <header
-        className={`fixed inset-x-0 top-0 z-50 transition-all duration-300 ${
+        className={`fixed inset-x-0 top-0 z-50 transition-colors duration-300 ${
           inOverview
-            ? "border-b border-black/10 bg-[#f6f4ef]/90 text-[#14171f] backdrop-blur-md"
+            ? "border-b border-black/10 bg-[#f6f4ef]/95 text-[#14171f] backdrop-blur-md"
             : scrolledHeader
-            ? "border-b border-white/10 bg-[#07090e]/70 text-white backdrop-blur-md"
+            ? "border-b border-white/10 bg-[#07090e]/75 text-white backdrop-blur-md"
             : "bg-transparent text-white"
         }`}
       >
@@ -558,18 +522,18 @@ export function LandingPage() {
           id="scene-hero"
           className="flex min-h-[100svh] flex-col justify-end px-5 pb-16 pt-24 sm:justify-center sm:px-10 sm:pb-20 lg:px-14"
         >
-          <div className="hold-content mx-auto w-full max-w-[1440px]">
+          <div className="hold-content mx-auto w-full max-w-[1440px] will-change-transform">
             <div className="max-w-xl space-y-5 sm:pt-8">
               <h1
-                className="hero-in text-[2.25rem] font-bold leading-[1.0] tracking-[-0.03em] text-white [text-shadow:0_4px_24px_rgba(0,0,0,0.65)] sm:text-[4.25rem] lg:text-[4.85rem]"
+                className="text-[2.25rem] font-bold leading-[1.0] tracking-[-0.03em] text-white [text-shadow:0_4px_24px_rgba(0,0,0,0.65)] sm:text-[4.25rem] lg:text-[4.85rem]"
                 style={{ fontFamily: "var(--font-bricolage), system-ui, sans-serif" }}
               >
                 Hostel life, in one place.
               </h1>
-              <p className="hero-in max-w-md text-base leading-relaxed text-white [text-shadow:0_2px_12px_rgba(0,0,0,0.7)]">
+              <p className="max-w-md text-base leading-relaxed text-white [text-shadow:0_2px_12px_rgba(0,0,0,0.7)]">
                 Complaints, mess, outpass, laundry, sports and safety for every hostel on campus.
               </p>
-              <div className="hero-in flex flex-wrap items-center gap-3 pt-1">
+              <div className="flex flex-wrap items-center gap-3 pt-1">
                 <Link
                   href="/login"
                   className="inline-flex h-11 items-center justify-center rounded-[6px] bg-[#14161D] px-6 text-sm font-semibold text-white shadow-sm transition hover:bg-[#2a2e39]"
@@ -584,7 +548,7 @@ export function LandingPage() {
                   Walk through a day
                 </button>
               </div>
-              <div className="hero-in pt-4 sm:pt-8">
+              <div className="pt-4 sm:pt-8">
                 <div className="h-px w-full max-w-sm bg-white/35" />
                 <div className="mt-2.5 flex max-w-sm items-center justify-between text-sm font-medium text-white">
                   <span>Campus living</span>
@@ -598,15 +562,15 @@ export function LandingPage() {
         </section>
 
         {/* Camera-travel leg: hero -> complaints */}
-        <div className="tour-leg h-[60svh]" aria-hidden="true" />
+        <div className="tour-leg h-[38svh]" aria-hidden="true" />
 
         {/* Scene 2: Corridor / Complaints — Light Card LEFT, Text RIGHT */}
         <section
           id="scene-complaints"
           className="flex min-h-[100svh] flex-col justify-end px-5 py-24 sm:justify-center sm:px-10 lg:px-14"
         >
-          <div className="hold-content mx-auto grid w-full max-w-[1440px] grid-cols-1 items-center gap-8 lg:grid-cols-12">
-            <div className="parallax-card order-2 lg:order-1 lg:col-span-5">
+          <div className="hold-content mx-auto grid w-full max-w-[1440px] grid-cols-1 items-center gap-8 will-change-transform lg:grid-cols-12">
+            <div className="parallax-card order-2 will-change-transform lg:order-1 lg:col-span-5">
               <div className="max-w-sm space-y-3 rounded-2xl bg-[rgba(251,250,248,0.96)] p-5 text-[#14161D] shadow-[0_20px_50px_rgba(0,0,0,0.30)]">
                 <div className="flex items-center justify-between gap-2">
                   <span className="rounded-full bg-[#F8E7E1] px-2.5 py-0.5 text-sm font-semibold text-[#9C3519]">
@@ -635,15 +599,15 @@ export function LandingPage() {
 
             <div className="order-1 max-w-lg space-y-5 lg:order-2 lg:col-span-6 lg:col-start-7 lg:ml-auto lg:text-right">
               <h2
-                className="sec-reveal text-[2rem] font-bold leading-[1.0] tracking-[-0.03em] text-white [text-shadow:0_4px_24px_rgba(0,0,0,0.75)] sm:text-[3.85rem] lg:text-[4.4rem]"
+                className="text-[2rem] font-bold leading-[1.0] tracking-[-0.03em] text-white [text-shadow:0_4px_24px_rgba(0,0,0,0.75)] sm:text-[3.85rem] lg:text-[4.4rem]"
                 style={{ fontFamily: "var(--font-bricolage), system-ui, sans-serif" }}
               >
                 Report the broken fan once.
               </h2>
-              <p className="sec-reveal max-w-md text-base leading-relaxed text-white [text-shadow:0_2px_12px_rgba(0,0,0,0.8)] lg:ml-auto">
+              <p className="max-w-md text-base leading-relaxed text-white [text-shadow:0_2px_12px_rgba(0,0,0,0.8)] lg:ml-auto">
                 If someone already has, add your vote anonymously. Unanswered complaints escalate to the warden after 24 hours.
               </p>
-              <div className="sec-reveal pt-2 sm:pt-4">
+              <div className="pt-2 sm:pt-4">
                 <div className="h-px w-full max-w-sm bg-white/40 lg:ml-auto" />
                 <p className="mt-2.5 text-sm font-medium text-white">10:00 am · Complaints</p>
               </div>
@@ -652,31 +616,31 @@ export function LandingPage() {
         </section>
 
         {/* Camera-travel leg: complaints -> mess */}
-        <div className="tour-leg h-[60svh]" aria-hidden="true" />
+        <div className="tour-leg h-[38svh]" aria-hidden="true" />
 
         {/* Scene 3: Mess Dining Hall — Text LEFT, Light Card RIGHT */}
         <section
           id="scene-mess"
           className="flex min-h-[100svh] flex-col justify-end px-5 py-24 sm:justify-center sm:px-10 lg:px-14"
         >
-          <div className="hold-content mx-auto grid w-full max-w-[1440px] grid-cols-1 items-center gap-8 lg:grid-cols-12">
+          <div className="hold-content mx-auto grid w-full max-w-[1440px] grid-cols-1 items-center gap-8 will-change-transform lg:grid-cols-12">
             <div className="max-w-lg space-y-5 lg:col-span-6">
               <h2
-                className="sec-reveal text-[2rem] font-bold leading-[1.0] tracking-[-0.03em] text-white [text-shadow:0_4px_24px_rgba(0,0,0,0.75)] sm:text-[3.85rem] lg:text-[4.4rem]"
+                className="text-[2rem] font-bold leading-[1.0] tracking-[-0.03em] text-white [text-shadow:0_4px_24px_rgba(0,0,0,0.75)] sm:text-[3.85rem] lg:text-[4.4rem]"
                 style={{ fontFamily: "var(--font-bricolage), system-ui, sans-serif" }}
               >
                 Meals planned without the guesswork.
               </h2>
-              <p className="sec-reveal max-w-md text-base leading-relaxed text-white [text-shadow:0_2px_12px_rgba(0,0,0,0.8)]">
+              <p className="max-w-md text-base leading-relaxed text-white [text-shadow:0_2px_12px_rgba(0,0,0,0.8)]">
                 Pick a time slot, skip a meal before 9:00 PM IST the previous day, or pause your meals while away. Staff see live expected headcounts.
               </p>
-              <div className="sec-reveal pt-2 sm:pt-4">
+              <div className="pt-2 sm:pt-4">
                 <div className="h-px w-full max-w-sm bg-white/40" />
                 <p className="mt-2.5 text-sm font-medium text-white">12:30 pm · Mess</p>
               </div>
             </div>
 
-            <div className="parallax-card lg:col-span-5 lg:col-start-8 lg:ml-auto lg:w-full lg:max-w-sm">
+            <div className="parallax-card will-change-transform lg:col-span-5 lg:col-start-8 lg:ml-auto lg:w-full lg:max-w-sm">
               <div className="space-y-3.5 rounded-2xl bg-[rgba(251,250,248,0.96)] p-5 text-[#14161D] shadow-[0_20px_50px_rgba(0,0,0,0.30)]">
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-lg font-bold text-[#14161D]">
@@ -710,15 +674,15 @@ export function LandingPage() {
         </section>
 
         {/* Camera-travel leg: mess -> outpass */}
-        <div className="tour-leg h-[60svh]" aria-hidden="true" />
+        <div className="tour-leg h-[38svh]" aria-hidden="true" />
 
         {/* Scene 4: Main Gate / Outpass — Light Card LEFT, Text RIGHT */}
         <section
           id="scene-gate"
           className="flex min-h-[100svh] flex-col justify-end px-5 py-24 sm:justify-center sm:px-10 lg:px-14"
         >
-          <div className="hold-content mx-auto grid w-full max-w-[1440px] grid-cols-1 items-center gap-8 lg:grid-cols-12">
-            <div className="parallax-card order-2 lg:order-1 lg:col-span-5">
+          <div className="hold-content mx-auto grid w-full max-w-[1440px] grid-cols-1 items-center gap-8 will-change-transform lg:grid-cols-12">
+            <div className="parallax-card order-2 will-change-transform lg:order-1 lg:col-span-5">
               <div className="max-w-sm space-y-3.5 rounded-2xl bg-[rgba(251,250,248,0.96)] p-5 text-[#14161D] shadow-[0_20px_50px_rgba(0,0,0,0.30)]">
                 <div>
                   <span className="rounded-full bg-[#E3F4EA] px-2.5 py-0.5 text-sm font-semibold text-[#116A41]">
@@ -746,15 +710,15 @@ export function LandingPage() {
 
             <div className="order-1 max-w-lg space-y-5 lg:order-2 lg:col-span-6 lg:col-start-7 lg:ml-auto lg:text-right">
               <h2
-                className="sec-reveal text-[2rem] font-bold leading-[1.0] tracking-[-0.03em] text-white [text-shadow:0_4px_24px_rgba(0,0,0,0.75)] sm:text-[3.85rem] lg:text-[4.4rem]"
+                className="text-[2rem] font-bold leading-[1.0] tracking-[-0.03em] text-white [text-shadow:0_4px_24px_rgba(0,0,0,0.75)] sm:text-[3.85rem] lg:text-[4.4rem]"
                 style={{ fontFamily: "var(--font-bricolage), system-ui, sans-serif" }}
               >
                 Going home? The gate already knows.
               </h2>
-              <p className="sec-reveal max-w-md text-base leading-relaxed text-white [text-shadow:0_2px_12px_rgba(0,0,0,0.8)] lg:ml-auto">
+              <p className="max-w-md text-base leading-relaxed text-white [text-shadow:0_2px_12px_rgba(0,0,0,0.8)] lg:ml-auto">
                 Your parent confirms by OTP, your warden approves, and security scans your single-use QR pass at exit and return.
               </p>
-              <div className="sec-reveal pt-2 sm:pt-4">
+              <div className="pt-2 sm:pt-4">
                 <div className="h-px w-full max-w-sm bg-white/40 lg:ml-auto" />
                 <p className="mt-2.5 text-sm font-medium text-white">1:30 pm · Outpass</p>
               </div>
@@ -763,28 +727,28 @@ export function LandingPage() {
         </section>
 
         {/* Camera-travel leg: outpass -> safety */}
-        <div className="tour-leg h-[60svh]" aria-hidden="true" />
+        <div className="tour-leg h-[38svh]" aria-hidden="true" />
 
         {/* Scene 5: Night Facade — Text LEFT */}
         <section
           id="scene-night"
           className="flex min-h-[100svh] flex-col justify-end px-5 py-24 sm:justify-center sm:px-10 lg:px-14"
         >
-          <div className="hold-content mx-auto grid w-full max-w-[1440px] grid-cols-1 items-center gap-8 lg:grid-cols-12">
+          <div className="hold-content mx-auto grid w-full max-w-[1440px] grid-cols-1 items-center gap-8 will-change-transform lg:grid-cols-12">
             <div className="max-w-lg space-y-5 lg:col-span-6">
               <h2
-                className="sec-reveal text-[2rem] font-bold leading-[1.0] tracking-[-0.03em] text-white [text-shadow:0_4px_24px_rgba(0,0,0,0.75)] sm:text-[3.85rem] lg:text-[4.4rem]"
+                className="text-[2rem] font-bold leading-[1.0] tracking-[-0.03em] text-white [text-shadow:0_4px_24px_rgba(0,0,0,0.75)] sm:text-[3.85rem] lg:text-[4.4rem]"
                 style={{ fontFamily: "var(--font-bricolage), system-ui, sans-serif" }}
               >
                 At night, hold for two seconds.
               </h2>
-              <p className="sec-reveal max-w-md text-base leading-relaxed text-white [text-shadow:0_2px_12px_rgba(0,0,0,0.8)]">
+              <p className="max-w-md text-base leading-relaxed text-white [text-shadow:0_2px_12px_rgba(0,0,0,0.8)]">
                 Your warden and security are alerted immediately. In danger, also call 112.
               </p>
-              <div className="sec-reveal pt-1">
+              <div className="pt-1">
                 <SosDemoButton />
               </div>
-              <div className="sec-reveal pt-2 sm:pt-4">
+              <div className="pt-2 sm:pt-4">
                 <div className="h-px w-full max-w-sm bg-white/40" />
                 <p className="mt-2.5 text-sm font-medium text-white">11:45 pm · Safety</p>
               </div>
@@ -806,8 +770,7 @@ export function LandingPage() {
             <div
               ref={progressFillRef}
               aria-hidden="true"
-              className="absolute inset-x-0 bottom-0 h-0.5 origin-left bg-white/60"
-              style={{ transform: "scaleX(0)" }}
+              className="absolute inset-x-0 bottom-0 h-0.5 origin-left scale-x-0 bg-white/60 will-change-transform"
             />
             {SCENES.map((sc, i) => (
               <button

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import {
   Shirt,
@@ -65,9 +66,62 @@ const SPORTS_CHIPS = [
 ];
 
 export function OverviewSection() {
+  const sectionRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const root = sectionRef.current;
+    if (!root) return;
+    const els = Array.from(root.querySelectorAll<HTMLElement>(".ov-reveal"));
+    if (!els.length) return;
+
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (mq.matches || typeof IntersectionObserver === "undefined") {
+      els.forEach((el) => {
+        el.style.opacity = "1";
+        el.style.transform = "none";
+      });
+      return;
+    }
+
+    const reveal = (el: HTMLElement) => {
+      el.style.opacity = "1";
+      el.style.transform = "translate3d(0, 0, 0)";
+    };
+
+    const vh = window.innerHeight;
+    els.forEach((el) => {
+      // Never hide items already at or above the viewport (e.g. clicking "For staff")
+      if (el.getBoundingClientRect().top <= vh * 0.95) {
+        reveal(el);
+      } else {
+        el.style.opacity = "0";
+        el.style.transform = "translate3d(0, 18px, 0)";
+        el.style.transition = "opacity 0.5s ease-out, transform 0.5s ease-out";
+      }
+    });
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            reveal(entry.target as HTMLElement);
+            io.unobserve(entry.target);
+          }
+        }
+      },
+      { threshold: 0.05, rootMargin: "0px 0px -40px 0px" }
+    );
+
+    els.forEach((el) => {
+      if (el.style.opacity !== "1") io.observe(el);
+    });
+
+    return () => io.disconnect();
+  }, []);
 
   return (
     <section
+      ref={sectionRef}
       id="overview"
       className="relative z-20 border-t border-black/10 bg-[#f6f4ef] px-5 py-20 text-[#14161D] sm:px-10 sm:py-28 lg:px-14"
     >
