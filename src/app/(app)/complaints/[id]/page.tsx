@@ -3,14 +3,50 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, ThumbsUp, Lock, AlertTriangle } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Lock, ThumbsUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { ErrorBanner, LoadingState, StatusBadge } from "@/components/ui/states";
+import { LouvreProgress, type LouvreStage } from "@/components/ui/louvre-progress";
 import { COMPLAINT_CATEGORY_LABELS } from "@/lib/constants";
 import { formatIstDateTime } from "@/lib/time";
+
+const COMPLAINT_STAGES: LouvreStage[] = [
+  { key: "REPORTED", label: "Reported" },
+  { key: "PENDING", label: "Pending" },
+  { key: "ONGOING", label: "Ongoing" },
+  { key: "RESOLVED", label: "Resolved" },
+  { key: "CLOSED", label: "Closed" },
+];
+
+function mapProgress(status: string, reopenReason: string | null, rejectReason: string | null) {
+  switch (status.toUpperCase()) {
+    case "REPORTED":
+      return { currentIndex: 0, allCompleted: false };
+    case "PENDING":
+      return { currentIndex: 1, allCompleted: false };
+    case "ONGOING":
+      return { currentIndex: 2, allCompleted: false };
+    case "RESOLVED":
+      return { currentIndex: 3, allCompleted: false };
+    case "CLOSED":
+      return { currentIndex: 4, allCompleted: true };
+    case "REOPENED":
+      return {
+        currentIndex: 2,
+        allCompleted: false,
+        note: reopenReason ? `Reopened: ${reopenReason}` : "Reopened",
+      };
+    case "REJECTED":
+      return {
+        currentIndex: -1,
+        allCompleted: false,
+        note: rejectReason ? `Rejected: ${rejectReason}` : "Rejected",
+      };
+    default:
+      return { currentIndex: 0, allCompleted: false };
+  }
+}
 
 interface DetailData {
   complaint: {
@@ -67,7 +103,7 @@ export default function ComplaintDetailPage() {
       }
       if (!cRes.ok) {
         const err = await cRes.json();
-        setError(err.error || "Could not load complaint");
+        setError(err.error || "Could not load complaint.");
         return;
       }
       setData(await cRes.json());
@@ -96,7 +132,7 @@ export default function ComplaintDetailPage() {
       });
       const json = await res.json();
       if (!res.ok) {
-        setError(json.error || "Action failed");
+        setError(json.error || "Action failed.");
         return;
       }
       setNote("");
@@ -111,127 +147,147 @@ export default function ComplaintDetailPage() {
     if (res.ok) await load();
   };
 
-  if (loading) return <LoadingState />;
-  if (!data) return <ErrorBanner message={error || "Not found"} />;
+  if (loading) return <LoadingState label="Loading complaint…" />;
+  if (!data) return <ErrorBanner message={error || "Complaint not found."} />;
 
   const c = data.complaint;
   const isStaff = role !== "STUDENT";
+  const prog = mapProgress(c.status, c.reopenReason, c.rejectReason);
 
   return (
-    <div className="space-y-4">
-      <Button asChild variant="outline" size="sm">
-        <Link href="/complaints">
-          <ArrowLeft className="h-4 w-4" /> All complaints
-        </Link>
-      </Button>
+    <div className="space-y-8">
+      <div>
+        <Button asChild variant="outline" size="sm">
+          <Link href="/complaints">
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            All complaints
+          </Link>
+        </Button>
+      </div>
 
       {error && <ErrorBanner message={error} />}
 
-      <Card>
-        <CardHeader>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <StatusBadge status={c.status} />
-            <Badge variant="outline">
-              {COMPLAINT_CATEGORY_LABELS[c.category as keyof typeof COMPLAINT_CATEGORY_LABELS] ?? c.category}
-            </Badge>
-            <Badge variant="secondary">Owner: {c.assigneeRole}</Badge>
-            {c.isPrivate && (
-              <Badge variant="secondary">
-                <Lock className="mr-1 h-3 w-3" /> Private
-              </Badge>
-            )}
-            {c.escalatedToAdminAt && (
-              <Badge variant="danger">
-                <AlertTriangle className="mr-1 h-3 w-3" /> Escalated to Admin
-              </Badge>
-            )}
-            {!c.escalatedToAdminAt && c.escalatedToWardenAt && (
-              <Badge variant="warning">
-                <AlertTriangle className="mr-1 h-3 w-3" /> Escalated to Warden
-              </Badge>
-            )}
-          </div>
-          <CardTitle className="mt-2 text-lg">{c.title}</CardTitle>
-          <p className="text-xs text-muted-foreground">
+      <section className="space-y-5 border-b border-border pb-8">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
+          <span className="font-semibold text-rust-text">
+            {COMPLAINT_CATEGORY_LABELS[
+              c.category as keyof typeof COMPLAINT_CATEGORY_LABELS
+            ] ?? c.category}
+          </span>
+          <span className="text-muted-foreground">Owner: {c.assigneeRole}</span>
+          {c.isPrivate && (
+            <span className="inline-flex items-center gap-1 text-muted-foreground">
+              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+              Private
+            </span>
+          )}
+          {c.escalatedToAdminAt && (
+            <span className="inline-flex items-center gap-1 font-medium text-sos">
+              <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+              Escalated to Admin
+            </span>
+          )}
+          {!c.escalatedToAdminAt && c.escalatedToWardenAt && (
+            <span className="inline-flex items-center gap-1 font-medium text-amber-text">
+              <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+              Escalated to Warden
+            </span>
+          )}
+        </div>
+
+        <div>
+          <h1 className="font-display text-3xl font-bold leading-[1.08] tracking-[-0.02em] text-foreground lg:text-4xl">
+            {c.title}
+          </h1>
+          <p className="mt-1.5 text-sm text-muted-foreground">
             {c.hostelName} · Raised by {c.authorLabel} · {formatIstDateTime(c.createdAt)} IST
           </p>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <p className="whitespace-pre-wrap text-sm leading-relaxed">{c.description}</p>
+        </div>
 
-          {c.imageUrl && (
-            <img
-              src={c.imageUrl}
-              alt="Complaint attachment"
-              className="max-h-80 w-auto rounded-lg border object-contain"
-            />
-          )}
+        <LouvreProgress
+          stages={COMPLAINT_STAGES}
+          currentIndex={prog.currentIndex}
+          allCompleted={prog.allCompleted}
+          note={prog.note}
+        />
 
-          {c.duplicateOf && (
-            <div className="rounded-lg border bg-muted/50 p-2.5 text-xs">
-              Marked duplicate of{" "}
-              <Link href={`/complaints/${c.duplicateOf.id}`} className="font-semibold text-primary underline">
-                {c.duplicateOf.title}
-              </Link>
-            </div>
-          )}
+        <p className="max-w-3xl whitespace-pre-wrap text-base leading-relaxed text-foreground">
+          {c.description}
+        </p>
 
-          {c.linkedOrderId && (
-            <div className="rounded-lg border bg-muted/50 p-2.5 text-xs">
-              Linked to laundry order{" "}
-              <Link href={`/laundry/${c.linkedOrderId}`} className="font-semibold text-primary underline">
-                View order
-              </Link>
-            </div>
-          )}
+        {c.imageUrl && (
+          <img
+            src={c.imageUrl}
+            alt="Complaint attachment"
+            className="max-h-96 w-auto rounded-xl border border-border object-contain"
+          />
+        )}
 
-          {!c.isPrivate && (
-            <Button
-              size="sm"
-              variant={c.myUpvoted ? "default" : "outline"}
-              disabled={c.isMine}
-              onClick={toggleUpvote}
+        {c.duplicateOf && (
+          <p className="text-sm text-muted-foreground">
+            Marked duplicate of{" "}
+            <Link
+              href={`/complaints/${c.duplicateOf.id}`}
+              className="font-semibold text-amber-text hover:underline"
             >
-              <ThumbsUp className="h-4 w-4" />
+              {c.duplicateOf.title}
+            </Link>
+          </p>
+        )}
+
+        {c.linkedOrderId && (
+          <p className="text-sm text-muted-foreground">
+            Linked to laundry order{" "}
+            <Link
+              href={`/laundry/${c.linkedOrderId}`}
+              className="font-semibold text-amber-text hover:underline"
+            >
+              View order
+            </Link>
+          </p>
+        )}
+
+        {!c.isPrivate && (
+          <Button
+            size="sm"
+            variant={c.myUpvoted ? "default" : "outline"}
+            disabled={c.isMine}
+            onClick={toggleUpvote}
+          >
+            <ThumbsUp className="h-4 w-4" aria-hidden="true" />
+            <span>
               {c.myUpvoted ? "Upvoted" : "Upvote anonymously"} ({c.upvoteCount})
-            </Button>
-          )}
-        </CardContent>
-      </Card>
+            </span>
+          </Button>
+        )}
+      </section>
 
       {/* Actions */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-sm">Actions</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <Textarea
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="Optional note (required when rejecting or reopening)..."
-          />
-          <div className="flex flex-wrap gap-2">
-            {isStaff && c.status === "REPORTED" && (
-              <Button size="sm" disabled={acting} onClick={() => updateStatus("PENDING")}>
-                Acknowledge (Pending)
-              </Button>
-            )}
-            {isStaff && ["REPORTED", "PENDING", "REOPENED"].includes(c.status) && (
-              <Button size="sm" disabled={acting} onClick={() => updateStatus("ONGOING")}>
-                Start Work (Ongoing)
-              </Button>
-            )}
-            {isStaff && ["PENDING", "ONGOING", "REOPENED"].includes(c.status) && (
-              <Button
-                size="sm"
-                variant="default"
-                disabled={acting}
-                onClick={() => updateStatus("RESOLVED")}
-              >
-                Mark Resolved
-              </Button>
-            )}
-            {isStaff && ["REPORTED", "PENDING", "ONGOING", "REOPENED"].includes(c.status) && (
+      <section className="space-y-3 rounded-xl border border-border bg-panel p-5">
+        <h2 className="font-display text-xl font-bold text-foreground">Actions</h2>
+        <Textarea
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          placeholder="Optional note (required when rejecting or reopening)"
+        />
+        <div className="flex flex-wrap gap-2">
+          {isStaff && c.status === "REPORTED" && (
+            <Button size="sm" disabled={acting} onClick={() => updateStatus("PENDING")}>
+              Acknowledge (Pending)
+            </Button>
+          )}
+          {isStaff && ["REPORTED", "PENDING", "REOPENED"].includes(c.status) && (
+            <Button size="sm" disabled={acting} onClick={() => updateStatus("ONGOING")}>
+              Start work (Ongoing)
+            </Button>
+          )}
+          {isStaff && ["PENDING", "ONGOING", "REOPENED"].includes(c.status) && (
+            <Button size="sm" disabled={acting} onClick={() => updateStatus("RESOLVED")}>
+              Mark resolved
+            </Button>
+          )}
+          {isStaff &&
+            ["REPORTED", "PENDING", "ONGOING", "REOPENED"].includes(c.status) && (
               <Button
                 size="sm"
                 variant="destructive"
@@ -241,45 +297,42 @@ export default function ComplaintDetailPage() {
                 Reject
               </Button>
             )}
-            {(c.isMine || role === "ADMIN") && c.status === "RESOLVED" && (
-              <>
-                <Button size="sm" disabled={acting} onClick={() => updateStatus("CLOSED")}>
-                  Confirm Fix (Close)
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={acting}
-                  onClick={() => updateStatus("REOPENED", true)}
-                >
-                  Reopen Issue
-                </Button>
-              </>
-            )}
-          </div>
-        </CardContent>
-      </Card>
+          {(c.isMine || role === "ADMIN") && c.status === "RESOLVED" && (
+            <>
+              <Button size="sm" disabled={acting} onClick={() => updateStatus("CLOSED")}>
+                Confirm fix (Close)
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={acting}
+                onClick={() => updateStatus("REOPENED", true)}
+              >
+                Reopen issue
+              </Button>
+            </>
+          )}
+        </div>
+      </section>
 
-      {/* Timeline */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-sm">Status History</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
+      {/* Status History */}
+      <section className="space-y-4">
+        <h2 className="font-display text-2xl font-bold text-foreground">Status history</h2>
+        <div className="divide-y divide-border border-y border-border">
           {data.events.map((ev) => (
-            <div key={ev.id} className="border-l-2 border-primary/40 pl-3 text-xs">
-              <div className="flex flex-wrap items-center gap-1.5">
+            <div key={ev.id} className="space-y-1.5 py-4">
+              <div className="flex flex-wrap items-center gap-2 text-sm">
                 <StatusBadge status={ev.toStatus} />
                 <span className="text-muted-foreground">
                   {ev.actor ? `${ev.actor.name} (${ev.actor.role})` : "System"} ·{" "}
                   {formatIstDateTime(ev.at)} IST
                 </span>
               </div>
-              {ev.note && <p className="mt-1 text-foreground">{ev.note}</p>}
+              {ev.note && <p className="text-sm text-foreground">{ev.note}</p>}
             </div>
           ))}
-        </CardContent>
-      </Card>
+        </div>
+      </section>
     </div>
   );
 }
