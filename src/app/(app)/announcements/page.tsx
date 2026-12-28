@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, Eye, Pin, Plus, X } from "lucide-react";
+import { Eye, Pin, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -33,6 +33,10 @@ export default function AnnouncementsPage() {
   const [scope, setScope] = useState<"ALL" | "HOSTEL" | "MESS">("ALL");
   const [pinned, setPinned] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [hostels, setHostels] = useState<{ id: string; name: string }[]>([]);
+  const [messes, setMesses] = useState<{ id: string; name: string }[]>([]);
+  const [scopeHostelId, setScopeHostelId] = useState("");
+  const [scopeMessId, setScopeMessId] = useState("");
 
   const load = async () => {
     setLoading(true);
@@ -47,7 +51,15 @@ export default function AnnouncementsPage() {
       }
       if (aRes.ok) {
         const data = await aRes.json();
-        setItems(data.announcements || []);
+        const list: AnnRow[] = data.announcements || [];
+        // Opening the list records every visible announcement as read.
+        const unreadIds = new Set(list.filter((a) => !a.read).map((a) => a.id));
+        unreadIds.forEach((aid) => {
+          fetch(`/api/announcements/${aid}`, { method: "POST" }).catch(() => {});
+        });
+        setItems(
+          list.map((a) => (unreadIds.has(a.id) ? { ...a, read: true } : a))
+        );
       } else {
         setError("Could not load announcements. Please try again.");
       }
@@ -64,13 +76,35 @@ export default function AnnouncementsPage() {
 
   const canPost = role === "WARDEN" || role === "ADMIN";
 
+  // Admin needs hostel/mess pickers for scoped posts
+  useEffect(() => {
+    if (role !== "ADMIN") return;
+    fetch("/api/admin", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!d) return;
+        setHostels(d.hostels || []);
+        setMesses(d.messes || []);
+      })
+      .catch(() => {});
+  }, [role]);
+
+  const effectiveScope = role === "WARDEN" ? "HOSTEL" : scope;
+
   const createAnn = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     const res = await fetch("/api/announcements", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title, body, scope, pinned }),
+      body: JSON.stringify({
+        title,
+        body,
+        scope: effectiveScope,
+        pinned,
+        hostelId: scopeHostelId || null,
+        messId: scopeMessId || null,
+      }),
     });
     const json = await res.json();
     if (!res.ok) {
@@ -82,11 +116,6 @@ export default function AnnouncementsPage() {
     setPinned(false);
     setShowForm(false);
     await load();
-  };
-
-  const markRead = async (id: string) => {
-    await fetch(`/api/announcements/${id}`, { method: "POST" });
-    setItems((prev) => prev.map((a) => (a.id === id ? { ...a, read: true } : a)));
   };
 
   const togglePin = async (id: string, nextPinned: boolean) => {
@@ -144,11 +173,50 @@ export default function AnnouncementsPage() {
                   onChange={(e) => setScope(e.target.value as "ALL" | "HOSTEL" | "MESS")}
                   className="flex min-h-[44px] w-full rounded-lg border border-border-strong bg-background px-3.5 text-sm text-foreground"
                 >
-                  <option value="ALL">All residents</option>
-                  <option value="HOSTEL">My hostel</option>
-                  <option value="MESS">Mess</option>
+                  {role === "ADMIN" && <option value="ALL">All residents</option>}
+                  <option value="HOSTEL">{role === "WARDEN" ? "My hostel" : "Hostel"}</option>
+                  {role === "ADMIN" && <option value="MESS">Mess</option>}
                 </select>
+                {role === "WARDEN" && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Wardens can only post to their own hostel.
+                  </p>
+                )}
               </div>
+              {effectiveScope === "HOSTEL" && role === "ADMIN" && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="ann-hostel">Hostel</Label>
+                  <select
+                    id="ann-hostel"
+                    required
+                    value={scopeHostelId}
+                    onChange={(e) => setScopeHostelId(e.target.value)}
+                    className="flex min-h-[44px] w-full rounded-lg border border-border-strong bg-background px-3.5 text-sm text-foreground"
+                  >
+                    <option value="">Select hostel…</option>
+                    {hostels.map((h) => (
+                      <option key={h.id} value={h.id}>{h.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              {effectiveScope === "MESS" && role === "ADMIN" && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="ann-mess">Mess</Label>
+                  <select
+                    id="ann-mess"
+                    required
+                    value={scopeMessId}
+                    onChange={(e) => setScopeMessId(e.target.value)}
+                    className="flex min-h-[44px] w-full rounded-lg border border-border-strong bg-background px-3.5 text-sm text-foreground"
+                  >
+                    <option value="">Select mess…</option>
+                    {messes.map((m) => (
+                      <option key={m.id} value={m.id}>{m.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 self-end pb-1 text-sm text-foreground">
                 <input
                   type="checkbox"
@@ -261,16 +329,6 @@ export default function AnnouncementsPage() {
                       >
                         <Pin className="h-4 w-4" aria-hidden="true" />
                         {a.pinned ? "Unpin" : "Pin"}
-                      </Button>
-                    )}
-                    {!a.read && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => markRead(a.id)}
-                      >
-                        <Check className="h-4 w-4" aria-hidden="true" />
-                        Mark read
                       </Button>
                     )}
                   </div>

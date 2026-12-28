@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, Trash2, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -75,8 +75,10 @@ export default function SafetyPage() {
   const [iLoc, setILoc] = useState("");
   const [iDesc, setIDesc] = useState("");
 
+  const didInitialLoad = useRef(false);
+
   const load = async () => {
-    setLoading(true);
+    if (!didInitialLoad.current) setLoading(true);
     try {
       const [meRes, tcRes, nrRes, vRes, iRes] = await Promise.all([
         fetch("/api/auth/me", { cache: "no-store" }),
@@ -94,12 +96,16 @@ export default function SafetyPage() {
       if (vRes.ok) setVisitors((await vRes.json()).visitors || []);
       if (iRes.ok) setIncidents((await iRes.json()).incidents || []);
     } finally {
+      didInitialLoad.current = true;
       setLoading(false);
     }
   };
 
   useEffect(() => {
     load();
+    const t = setInterval(load, 10000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const addContact = async (e: React.FormEvent) => {
@@ -402,6 +408,23 @@ export default function SafetyPage() {
                     )}
                   </div>
                 )}
+                {role === "STUDENT" &&
+                  ["REQUESTED", "ACCEPTED"].includes(r.status) && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={async () => {
+                        await fetch("/api/safety/night-requests", {
+                          method: "PATCH",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ id: r.id, toStatus: "CANCELLED" }),
+                        });
+                        load();
+                      }}
+                    >
+                      Cancel request
+                    </Button>
+                  )}
               </div>
             ))}
           </div>

@@ -140,13 +140,27 @@ export const GARMENT_TYPES = [
   "Other",
 ] as const;
 
-export const FORUM_TOPICS = ["GENERAL", "HELP", "LOST_FOUND"] as const;
+export const FORUM_TOPICS = [
+  "GENERAL",
+  "HELP",
+  "LOST_FOUND",
+  "TRAVEL",
+  "BUY_SELL",
+  "SPORTS",
+  "MESS",
+  "EVENTS",
+] as const;
 export type ForumTopic = (typeof FORUM_TOPICS)[number];
 
 export const FORUM_TOPIC_LABELS: Record<ForumTopic, string> = {
   GENERAL: "General",
   HELP: "Help",
   LOST_FOUND: "Lost & Found",
+  TRAVEL: "Travel",
+  BUY_SELL: "Buy & Sell",
+  SPORTS: "Sports",
+  MESS: "Mess",
+  EVENTS: "Events",
 };
 
 export const SEED_HOSTELS: { name: string; cluster: string }[] = [

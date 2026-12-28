@@ -99,7 +99,10 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const user = await requireApiUser();
-    if (!user.hostelId && user.role === "STUDENT") {
+    if (user.role !== "STUDENT") {
+      throw new AppError(403, "Only students can raise complaints");
+    }
+    if (!user.hostelId) {
       throw new AppError(400, "No hostel assigned to your account");
     }
 
@@ -132,6 +135,17 @@ export async function POST(req: NextRequest) {
     // Validate image URL if provided (must be our safe uploads endpoint)
     if (body.imageUrl && !body.imageUrl.startsWith("/api/uploads/")) {
       throw new AppError(400, "Invalid image URL");
+    }
+
+    if (body.linkedOrderId) {
+      const order = await prisma.laundryOrder.findUnique({
+        where: { id: body.linkedOrderId },
+        select: { studentId: true },
+      });
+      const staffRoles = ["WARDEN", "SECURITY", "ADMIN", "MESS_STAFF", "LAUNDRY_STAFF", "MAINTENANCE"];
+      if (!order || (order.studentId !== user.id && !staffRoles.includes(user.role))) {
+        throw new AppError(400, "Linked laundry order not found");
+      }
     }
 
     const assigneeRole = COMPLAINT_CATEGORY_ROLE[body.category];

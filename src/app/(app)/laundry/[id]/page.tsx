@@ -131,13 +131,15 @@ export default function LaundryDetailPage() {
           </Link>
         </Button>
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" onClick={() => window.print()}>
-            <Printer className="h-4 w-4" aria-hidden="true" />
-            Print receipt
-          </Button>
+          {["OUT_FOR_DELIVERY", "DELIVERED"].includes(o.status) && (
+            <Button size="sm" variant="outline" onClick={() => window.print()}>
+              <Printer className="h-4 w-4" aria-hidden="true" />
+              Print receipt
+            </Button>
+          )}
           {isOwner && (
             <Button asChild size="sm" variant="ghost">
-              <Link href="/complaints">Report problem</Link>
+              <Link href={`/complaints?order=${o.id}`}>Report problem</Link>
             </Button>
           )}
         </div>

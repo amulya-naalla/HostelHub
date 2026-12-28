@@ -72,7 +72,7 @@ export default async function MorePage() {
     );
   }
 
-  if (DEMO_MODE) {
+  if (DEMO_MODE && user.role === "STUDENT") {
     links.push({
       href: "/demo/sms",
       label: "Parent SMS simulator",

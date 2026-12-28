@@ -39,6 +39,19 @@ export default function NotificationsPage() {
     load();
   }, []);
 
+  const markRead = async (id: string) => {
+    setItems((prev) =>
+      prev.map((n) =>
+        n.id === id && !n.readAt ? { ...n, readAt: new Date().toISOString() } : n
+      )
+    );
+    await fetch("/api/notifications", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids: [id] }),
+    });
+  };
+
   const markAllRead = async () => {
     await fetch("/api/notifications", {
       method: "PATCH",
@@ -164,12 +177,31 @@ export default function NotificationsPage() {
               <Link
                 key={n.id}
                 href={n.link}
+                onClick={() => {
+                  if (!n.readAt) void markRead(n.id);
+                }}
                 className="block transition-colors hover:bg-panel/60 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-[-3px] focus-visible:outline-amber"
               >
                 {inner}
               </Link>
             ) : (
-              <div key={n.id}>{inner}</div>
+              <div
+                key={n.id}
+                role={n.readAt ? undefined : "button"}
+                tabIndex={n.readAt ? undefined : 0}
+                onClick={() => {
+                  if (!n.readAt) void markRead(n.id);
+                }}
+                onKeyDown={(e) => {
+                  if (!n.readAt && (e.key === "Enter" || e.key === " ")) {
+                    e.preventDefault();
+                    void markRead(n.id);
+                  }
+                }}
+                className={!n.readAt ? "cursor-pointer" : undefined}
+              >
+                {inner}
+              </div>
             );
           })}
         </div>

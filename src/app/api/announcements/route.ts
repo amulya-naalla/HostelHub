@@ -68,6 +68,11 @@ export async function POST(req: NextRequest) {
     const user = await requireApiRole(["WARDEN", "ADMIN"]);
     const body = createSchema.parse(await req.json());
 
+    // Warden may only post to their own hostel; admin may use any scope.
+    if (user.role === "WARDEN" && body.scope !== "HOSTEL") {
+      throw new AppError(403, "Wardens can only post hostel announcements for their own hostel");
+    }
+
     let hostelId = body.hostelId || null;
     if (body.scope === "HOSTEL") {
       hostelId = user.role === "WARDEN" ? user.hostelId : body.hostelId || null;

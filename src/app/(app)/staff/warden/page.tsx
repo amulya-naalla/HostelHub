@@ -20,7 +20,16 @@ export default function WardenPage() {
     { id: string; studentName: string; destination: string; reason: string; outAt: string; status: string; late: boolean }[]
   >([]);
   const [broadcasts, setBroadcasts] = useState<
-    { id: string; title: string; message: string; ackCount: number; totalStudents?: number; nonResponders?: { id: string; name: string; hostelName: string | null }[] }[]
+    {
+      id: string;
+      title: string;
+      message: string;
+      ackCount: number;
+      totalStudents?: number;
+      safeList?: { id: string; name: string }[];
+      needHelpList?: { id: string; name: string }[];
+      nonResponders?: { id: string; name: string; hostelName: string | null }[];
+    }[]
   >([]);
   const [bTitle, setBTitle] = useState("");
   const [bMsg, setBMsg] = useState("");
@@ -206,12 +215,23 @@ export default function WardenPage() {
                   <div className="flex items-center justify-between">
                     <strong>{b.title}</strong>
                     <Badge variant="outline">
-                      <Users className="mr-1 h-3 w-3" /> {b.ackCount}/{b.totalStudents ?? "?"} safe
+                      <Users className="mr-1 h-3 w-3" /> {b.ackCount}/{b.totalStudents ?? "?"} replied
                     </Badge>
                   </div>
+                  {b.needHelpList && b.needHelpList.length > 0 && (
+                    <p className="text-[11px] font-semibold text-red-600 dark:text-red-400">
+                      Needs help: {b.needHelpList.map((n) => n.name).join(", ")}
+                    </p>
+                  )}
+                  {b.safeList && b.safeList.length > 0 && (
+                    <p className="text-[11px] text-muted-foreground">
+                      Safe: {b.safeList.slice(0, 8).map((n) => n.name).join(", ")}
+                      {b.safeList.length > 8 ? ` +${b.safeList.length - 8} more` : ""}
+                    </p>
+                  )}
                   {b.nonResponders && b.nonResponders.length > 0 && (
                     <p className="text-[11px] text-muted-foreground">
-                      Not responded yet: {b.nonResponders.slice(0, 6).map((n) => n.name).join(", ")}
+                      No reply: {b.nonResponders.slice(0, 6).map((n) => n.name).join(", ")}
                       {b.nonResponders.length > 6 ? ` +${b.nonResponders.length - 6} more` : ""}
                     </p>
                   )}

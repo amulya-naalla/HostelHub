@@ -3,6 +3,8 @@ import { getUserIdsByRole, notify } from "./engines/notify";
 import { releaseBooking } from "./engines/reserve";
 import { transition } from "./engines/transition";
 import { getNumberSetting } from "./settings";
+import { addDaysToDateString, getIstDateString, istToUtc } from "./time";
+import { generateShortCode } from "./crypto";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -280,6 +282,39 @@ export async function runScheduledChecks(now: Date = new Date()) {
       summary.visitorsExpired++;
     } catch {
       // Already processed
+    }
+  }
+
+  // 10. Self-heal sports slots: seed only covers a fixed window, so generate
+  // 1-hour slots for today..+4 for any active unit that has none for that date.
+  const sportHours = [6, 7, 8, 9, 16, 17, 18, 19, 20];
+  const activeUnits = await prisma.facilityUnit.findMany({
+    where: { active: true },
+    include: {
+      facility: {
+        select: { name: true, sport: true, capacityPerUnit: true },
+      },
+    },
+  });
+  for (let d = 0; d <= 4; d++) {
+    const dateStr = addDaysToDateString(getIstDateString(now), d);
+    for (const unit of activeUnits) {
+      const existing = await prisma.slot.count({
+        where: { kind: "SPORT", resourceId: unit.id, date: dateStr },
+      });
+      if (existing > 0) continue;
+      await prisma.slot.createMany({
+        data: sportHours.map((h) => ({
+          kind: "SPORT",
+          resourceId: unit.id,
+          label: `${unit.facility.sport} · ${unit.name}`,
+          date: dateStr,
+          startsAt: istToUtc(dateStr, h, 0),
+          endsAt: istToUtc(dateStr, h + 1, 0),
+          capacity: unit.facility.capacityPerUnit,
+          checkInCode: generateShortCode(6),
+        })),
+      });
     }
   }
 

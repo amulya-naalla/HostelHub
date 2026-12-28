@@ -89,6 +89,11 @@ export default function ComplaintDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const [acting, setActing] = useState(false);
+  const [dupOpen, setDupOpen] = useState(false);
+  const [dupCandidates, setDupCandidates] = useState<
+    { id: string; title: string; status: string }[]
+  >([]);
+  const [dupLoading, setDupLoading] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -145,6 +150,49 @@ export default function ComplaintDetailPage() {
   const toggleUpvote = async () => {
     const res = await fetch(`/api/complaints/${id}/upvote`, { method: "POST" });
     if (res.ok) await load();
+  };
+
+  const openDuplicatePicker = async () => {
+    setDupOpen(true);
+    setDupLoading(true);
+    try {
+      const res = await fetch(
+        `/api/complaints/similar?q=${encodeURIComponent(data?.complaint.title ?? "")}`
+      );
+      if (res.ok) {
+        const d = await res.json();
+        setDupCandidates(
+          (d.matches || []).filter((m: { id: string }) => m.id !== id)
+        );
+      }
+    } finally {
+      setDupLoading(false);
+    }
+  };
+
+  const markDuplicate = async (duplicateOfId: string) => {
+    setActing(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/complaints/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "markDuplicate",
+          duplicateOfId,
+          note: note.trim() || "Marked as duplicate by staff",
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setError(json.error || "Could not mark duplicate.");
+        return;
+      }
+      setDupOpen(false);
+      await load();
+    } finally {
+      setActing(false);
+    }
   };
 
   if (loading) return <LoadingState label="Loading complaint…" />;
@@ -247,7 +295,7 @@ export default function ComplaintDetailPage() {
           </p>
         )}
 
-        {!c.isPrivate && (
+        {role === "STUDENT" && !c.isPrivate && (
           <Button
             size="sm"
             variant={c.myUpvoted ? "default" : "outline"}
@@ -259,6 +307,11 @@ export default function ComplaintDetailPage() {
               {c.myUpvoted ? "Upvoted" : "Upvote anonymously"} ({c.upvoteCount})
             </span>
           </Button>
+        )}
+        {role !== "STUDENT" && !c.isPrivate && (
+          <span className="text-sm text-muted-foreground">
+            {c.upvoteCount} {c.upvoteCount === 1 ? "vote" : "votes"}
+          </span>
         )}
       </section>
 
@@ -312,7 +365,57 @@ export default function ComplaintDetailPage() {
               </Button>
             </>
           )}
+          {isStaff && !c.duplicateOf && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={acting}
+              onClick={openDuplicatePicker}
+            >
+              Mark as duplicate…
+            </Button>
+          )}
         </div>
+
+        {dupOpen && (
+          <div className="space-y-2 rounded-lg border border-border bg-raised/50 p-4">
+            <p className="text-sm font-semibold text-foreground">
+              Mark this complaint as a duplicate of:
+            </p>
+            {dupLoading ? (
+              <p className="text-xs text-muted-foreground">Finding similar complaints…</p>
+            ) : dupCandidates.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                No similar open complaints found. Ask the reporter for the original complaint link.
+              </p>
+            ) : (
+              <div className="divide-y divide-border">
+                {dupCandidates.slice(0, 8).map((m) => (
+                  <div
+                    key={m.id}
+                    className="flex items-center justify-between gap-2 py-2 text-sm"
+                  >
+                    <Link
+                      href={`/complaints/${m.id}`}
+                      className="min-w-0 flex-1 truncate font-medium text-foreground hover:text-amber-text hover:underline"
+                    >
+                      {m.title}
+                    </Link>
+                    <StatusBadge status={m.status} />
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={acting}
+                      onClick={() => markDuplicate(m.id)}
+                    >
+                      Use as original
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </section>
 
       {/* Status History */}

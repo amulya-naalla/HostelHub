@@ -603,6 +603,7 @@ model BroadcastAck {
   broadcast   Broadcast @relation(fields: [broadcastId], references: [id], onDelete: Cascade)
   userId      String
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  response    String    @default("SAFE") // SAFE | NEED_HELP
   ackedAt     DateTime  @default(now())
 
   @@unique([broadcastId, userId])

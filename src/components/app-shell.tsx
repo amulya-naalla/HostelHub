@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { ROLE_HOME, type Role } from "@/lib/constants";
 import { ThemeToggle } from "./theme-toggle";
 import { BroadcastBanner } from "./broadcast-banner";
+import { IosInstallTip } from "./ios-install-tip";
 
 export interface ShellUser {
   id: string;
@@ -45,14 +46,11 @@ function getStaffNav(role: Role) {
         { href: "/staff/warden", label: "Queue", icon: ClipboardList },
         { href: "/complaints", label: "Issues", icon: AlertCircle },
         { href: "/announcements", label: "Notices", icon: Bell },
-        { href: "/safety", label: "Safety", icon: ShieldAlert },
-        { href: "/forum", label: "Forum", icon: Menu },
       ];
     case "SECURITY":
       return [
         { href: "/staff/security", label: "Desk", icon: ShieldAlert },
         { href: "/staff/security/scan", label: "Scan", icon: CalendarCheck2 },
-        { href: "/safety", label: "Safety", icon: AlertCircle },
         { href: "/announcements", label: "Notices", icon: Bell },
       ];
     case "MESS_STAFF":
@@ -90,6 +88,83 @@ function isNavActive(pathname: string, href: string) {
   if (pathname === href) return true;
   if (href === "/dashboard" || href === "/more") return false;
   return pathname.startsWith(href + "/");
+}
+
+/**
+ * Role-wise page guard (PRD "Who sees what"): a dash means no page —
+ * typing a hidden URL redirects to the role's home screen.
+ */
+const ROLE_ALLOWED_PREFIXES: Record<Role, string[]> = {
+  STUDENT: [
+    "/dashboard",
+    "/mess",
+    "/sports",
+    "/complaints",
+    "/laundry",
+    "/outpass",
+    "/safety",
+    "/forum",
+    "/announcements",
+    "/notifications",
+    "/more",
+  ],
+  WARDEN: [
+    "/staff/warden",
+    "/complaints",
+    "/announcements",
+    "/safety",
+    "/notifications",
+    "/more",
+  ],
+  SECURITY: [
+    "/staff/security",
+    "/safety",
+    "/sports",
+    "/announcements",
+    "/notifications",
+    "/more",
+  ],
+  MESS_STAFF: [
+    "/staff/mess",
+    "/complaints",
+    "/announcements",
+    "/notifications",
+    "/more",
+  ],
+  LAUNDRY_STAFF: [
+    "/staff/laundry",
+    "/complaints",
+    "/laundry",
+    "/announcements",
+    "/notifications",
+    "/more",
+  ],
+  MAINTENANCE: [
+    "/staff/maintenance",
+    "/complaints",
+    "/announcements",
+    "/notifications",
+    "/more",
+  ],
+  ADMIN: ["/"],
+};
+
+function RoleGuard({ role }: { role: Role }) {
+  const pathname = usePathname();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (role === "ADMIN") return; // admin can open every console page
+    const allowed = ROLE_ALLOWED_PREFIXES[role] ?? [];
+    const ok = allowed.some(
+      (p) => pathname === p || pathname.startsWith(p + "/")
+    );
+    if (!ok) {
+      router.replace(ROLE_HOME[role] ?? "/dashboard");
+    }
+  }, [pathname, role, router]);
+
+  return null;
 }
 
 export function AppShell({
@@ -138,8 +213,10 @@ export function AppShell({
   return (
     <div className="min-h-screen bg-background text-foreground">
       <div className="no-print">
-        <BroadcastBanner />
+        <BroadcastBanner isStudent={user.role === "STUDENT"} />
+        <IosInstallTip />
       </div>
+      <RoleGuard role={user.role} />
 
       {/* Top Header (DESIGN.md section 6) */}
       <header className="no-print sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur-sm">

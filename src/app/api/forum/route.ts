@@ -8,23 +8,22 @@ import { FORUM_TOPICS } from "@/lib/constants";
 export async function GET(req: NextRequest) {
   try {
     const user = await requireApiUser();
-    const topic = req.nextUrl.searchParams.get("topic") || "GENERAL";
-    const isMod = ["WARDEN", "ADMIN"].includes(user.role);
-
-    const hostelId =
-      req.nextUrl.searchParams.get("hostelId") && user.role === "ADMIN"
-        ? req.nextUrl.searchParams.get("hostelId")!
-        : user.hostelId;
-
-    if (!hostelId) {
-      const first = await prisma.hostel.findFirst();
-      if (!first) return NextResponse.json({ messages: [] });
-      return NextResponse.json({ messages: [], hostelId: first.id });
+    // Forum is student chat; admin reads it for moderation. Other roles get 403.
+    if (!["STUDENT", "ADMIN"].includes(user.role)) {
+      throw new AppError(403, "Forum is only available to students");
     }
+    const topic = req.nextUrl.searchParams.get("topic") || "GENERAL";
+    const isMod = user.role === "ADMIN";
+
+    // Admin can filter by hostelId; without one they see reported/hidden messages across all hostels.
+    const hostelFilter =
+      user.role === "ADMIN"
+        ? req.nextUrl.searchParams.get("hostelId") || null
+        : user.hostelId;
 
     const messages = await prisma.forumMessage.findMany({
       where: {
-        hostelId,
+        ...(hostelFilter ? { hostelId: hostelFilter } : {}),
         ...(topic !== "ALL" ? { topic } : {}),
         ...(isMod ? {} : { hiddenAt: null }),
       },
@@ -37,7 +36,7 @@ export async function GET(req: NextRequest) {
     });
 
     return NextResponse.json({
-      hostelId,
+      hostelId: hostelFilter,
       messages: messages.reverse().map((m) => ({
         id: m.id,
         topic: m.topic,
@@ -66,12 +65,15 @@ const createSchema = z.object({
 export async function POST(req: NextRequest) {
   try {
     const user = await requireApiUser();
+    if (user.role !== "STUDENT") {
+      throw new AppError(403, "Only students can post in the forum");
+    }
     if (user.mutedUntil && user.mutedUntil.getTime() > Date.now()) {
       throw new AppError(403, "You are temporarily muted from posting in the forum.");
     }
 
     const body = createSchema.parse(await req.json());
-    const hostelId = user.role === "ADMIN" && body.hostelId ? body.hostelId : user.hostelId;
+    const hostelId = user.hostelId;
     if (!hostelId) {
       throw new AppError(400, "No hostel assigned to your account");
     }

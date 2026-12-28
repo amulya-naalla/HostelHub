@@ -14,7 +14,14 @@ export async function GET(req: NextRequest) {
       where: activeOnly ? { active: true } : undefined,
       include: {
         author: { select: { name: true, role: true } },
-        acks: { select: { userId: true, ackedAt: true } },
+        acks: {
+          select: {
+            userId: true,
+            response: true,
+            ackedAt: true,
+            user: { select: { name: true } },
+          },
+        },
       },
       orderBy: { createdAt: "desc" },
       take: 15,
@@ -40,6 +47,12 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       broadcasts: rows.map((b) => {
         const ackedIds = new Set(b.acks.map((a) => a.userId));
+        const safe = b.acks
+          .filter((a) => a.response !== "NEED_HELP")
+          .map((a) => ({ id: a.userId, name: a.user.name }));
+        const needHelp = b.acks
+          .filter((a) => a.response === "NEED_HELP")
+          .map((a) => ({ id: a.userId, name: a.user.name }));
         return {
           id: b.id,
           title: b.title,
@@ -49,10 +62,14 @@ export async function GET(req: NextRequest) {
           authorName: b.author.name,
           createdAt: b.createdAt,
           acked: ackedIds.has(user.id),
+          myResponse:
+            b.acks.find((a) => a.userId === user.id)?.response ?? null,
           ackCount: b.acks.length,
           ...(isStaff && !activeOnly
             ? {
                 totalStudents,
+                safeList: safe.slice(0, 100),
+                needHelpList: needHelp.slice(0, 100),
                 nonResponders: studentLookup
                   .filter((s) => !ackedIds.has(s.id))
                   .slice(0, 50),

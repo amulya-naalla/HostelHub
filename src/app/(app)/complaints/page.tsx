@@ -98,10 +98,20 @@ export default function ComplaintsPage() {
   const [description, setDescription] = useState("");
   const [isPrivate, setIsPrivate] = useState(false);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [linkedOrderId, setLinkedOrderId] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [similar, setSimilar] = useState<SimilarMatch[]>([]);
+  const [role, setRole] = useState("STUDENT");
+  const isQueueStaff = ["MESS_STAFF", "LAUNDRY_STAFF", "MAINTENANCE"].includes(role);
+
+  useEffect(() => {
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => setRole(d.user?.role ?? "STUDENT"))
+      .catch(() => {});
+  }, []);
 
   const load = async () => {
     setLoading(true);
@@ -132,6 +142,15 @@ export default function ComplaintsPage() {
   }, [filterCategory, filterStatus]);
 
   useEffect(() => {
+    const order = new URLSearchParams(window.location.search).get("order");
+    if (order) {
+      setLinkedOrderId(order);
+      setCategory("laundry");
+      setShowForm(true);
+    }
+  }, []);
+
+  useEffect(() => {
     if (!showForm || title.trim().length < 3) {
       setSimilar([]);
       return;
@@ -148,29 +167,54 @@ export default function ComplaintsPage() {
     return () => clearTimeout(t);
   }, [showForm, title, category]);
 
+  const [upvoting, setUpvoting] = useState<Set<string>>(new Set());
+
   const toggleUpvote = async (id: string) => {
+    if (upvoting.has(id)) return;
+    const current =
+      complaints.find((c) => c.id === id) ?? similar.find((s) => s.id === id);
+    if (!current) return;
+
+    const optimistic = {
+      upvoteCount: current.upvoteCount + (current.myUpvoted ? -1 : 1),
+      myUpvoted: !current.myUpvoted,
+    };
+    const revert = {
+      upvoteCount: current.upvoteCount,
+      myUpvoted: current.myUpvoted,
+    };
+
     setListError(null);
-    const res = await fetch(`/api/complaints/${id}/upvote`, { method: "POST" });
-    if (!res.ok) {
-      const d = await res.json();
-      setListError(d.error || "Could not update upvote.");
-      return;
+    setUpvoting((prev) => new Set(prev).add(id));
+    const patch = <T extends { id: string; upvoteCount: number; myUpvoted: boolean }>(
+      list: T[],
+      values: { upvoteCount: number; myUpvoted: boolean }
+    ) => list.map((x) => (x.id === id ? { ...x, ...values } : x));
+    setComplaints((prev) => patch(prev, optimistic));
+    setSimilar((prev) => patch(prev, optimistic));
+
+    try {
+      const res = await fetch(`/api/complaints/${id}/upvote`, { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setListError(data.error || "Could not update upvote.");
+        setComplaints((prev) => patch(prev, revert));
+        setSimilar((prev) => patch(prev, revert));
+        return;
+      }
+      setComplaints((prev) => patch(prev, data));
+      setSimilar((prev) => patch(prev, data));
+    } catch {
+      setListError("Could not update upvote.");
+      setComplaints((prev) => patch(prev, revert));
+      setSimilar((prev) => patch(prev, revert));
+    } finally {
+      setUpvoting((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
     }
-    const data = await res.json();
-    setComplaints((prev) =>
-      prev.map((c) =>
-        c.id === id
-          ? { ...c, upvoteCount: data.upvoteCount, myUpvoted: data.myUpvoted }
-          : c
-      )
-    );
-    setSimilar((prev) =>
-      prev.map((s) =>
-        s.id === id
-          ? { ...s, upvoteCount: data.upvoteCount, myUpvoted: data.myUpvoted }
-          : s
-      )
-    );
   };
 
   const handleImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -204,7 +248,7 @@ export default function ComplaintsPage() {
       const res = await fetch("/api/complaints", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, category, description, isPrivate, imageUrl }),
+        body: JSON.stringify({ title, category, description, isPrivate, imageUrl, linkedOrderId }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -215,6 +259,7 @@ export default function ComplaintsPage() {
       setDescription("");
       setIsPrivate(false);
       setImageUrl(null);
+      setLinkedOrderId(null);
       setShowForm(false);
       await load();
     } finally {
@@ -233,19 +278,21 @@ export default function ComplaintsPage() {
             Track issues with clear owners, status history and anonymous upvotes.
           </p>
         </div>
-        <Button onClick={() => setShowForm((v) => !v)}>
-          {showForm ? (
-            <>
-              <X className="h-4 w-4" aria-hidden="true" />
-              Close form
-            </>
-          ) : (
-            <>
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              New issue
-            </>
-          )}
-        </Button>
+        {role === "STUDENT" && (
+          <Button onClick={() => setShowForm((v) => !v)}>
+            {showForm ? (
+              <>
+                <X className="h-4 w-4" aria-hidden="true" />
+                Close form
+              </>
+            ) : (
+              <>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                New issue
+              </>
+            )}
+          </Button>
+        )}
       </div>
 
       {showForm && (
@@ -259,6 +306,21 @@ export default function ComplaintsPage() {
             </p>
           </div>
           {formError && <ErrorBanner message={formError} />}
+          {linkedOrderId && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-raised/60 px-3.5 py-2.5 text-sm">
+              <span className="text-foreground">
+                This complaint will be linked to laundry order{" "}
+                <span className="font-mono font-semibold">{linkedOrderId}</span> and routed to laundry staff.
+              </span>
+              <button
+                type="button"
+                onClick={() => setLinkedOrderId(null)}
+                className="inline-flex min-h-[44px] items-center text-sm font-semibold text-muted-foreground hover:text-foreground"
+              >
+                Unlink
+              </button>
+            </div>
+          )}
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
@@ -324,7 +386,7 @@ export default function ComplaintsPage() {
                         type="button"
                         size="sm"
                         variant={s.myUpvoted ? "default" : "outline"}
-                        disabled={s.isMine}
+                        disabled={s.isMine || upvoting.has(s.id)}
                         onClick={() => toggleUpvote(s.id)}
                       >
                         <ThumbsUp className="h-3.5 w-3.5" aria-hidden="true" />
@@ -381,7 +443,8 @@ export default function ComplaintsPage() {
         </section>
       )}
 
-      {/* Filters */}
+      {/* Filters — queue staff see their routed complaints directly */}
+      {!isQueueStaff && (
       <div className="flex flex-wrap gap-3">
         <div className="flex flex-col gap-1">
           <Label htmlFor="filter-category" className="sr-only">
@@ -422,6 +485,7 @@ export default function ComplaintsPage() {
           </select>
         </div>
       </div>
+      )}
 
       {listError && <ErrorBanner message={listError} />}
 
@@ -495,11 +559,12 @@ export default function ComplaintsPage() {
                   />
                 </div>
 
+                {role === "STUDENT" && (
                 <Button
                   type="button"
                   size="sm"
                   variant={c.myUpvoted ? "default" : "outline"}
-                  disabled={c.isMine || c.isPrivate}
+                  disabled={c.isMine || c.isPrivate || upvoting.has(c.id)}
                   onClick={() => toggleUpvote(c.id)}
                   aria-label={
                     c.isMine
@@ -518,6 +583,12 @@ export default function ComplaintsPage() {
                   <ThumbsUp className="h-4 w-4" aria-hidden="true" />
                   <span className="font-bold">{c.upvoteCount}</span>
                 </Button>
+                )}
+                {role !== "STUDENT" && (
+                  <span className="shrink-0 self-start rounded-lg border border-border px-3 py-1.5 text-sm font-semibold text-muted-foreground">
+                    {c.upvoteCount} {c.upvoteCount === 1 ? "vote" : "votes"}
+                  </span>
+                )}
               </article>
             );
           })}

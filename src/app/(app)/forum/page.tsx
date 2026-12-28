@@ -104,7 +104,7 @@ export default function ForumPage() {
     await load(topic);
   };
 
-  const isMod = role === "WARDEN" || role === "ADMIN";
+  const isMod = role === "ADMIN";
 
   return (
     <div className="space-y-6 pb-28 lg:pb-24">
@@ -113,7 +113,7 @@ export default function ForumPage() {
           Hostel forum
         </h1>
         <p className="text-sm text-muted-foreground">
-          Names visible · 500-char limit · 5 messages per 30s · 3 reports auto-hide for warden review.
+          Names visible · 500-char limit · 5 messages per 30s · 3 reports auto-hide for admin review.
         </p>
       </div>
 
@@ -231,7 +231,8 @@ export default function ForumPage() {
         </div>
       )}
 
-      {/* Composer fixed to bottom (above bottom nav bar on phones) */}
+      {/* Composer fixed to bottom (above bottom nav bar on phones) — students only */}
+      {role === "STUDENT" && (
       <div className="fixed inset-x-0 bottom-[57px] z-20 border-t border-border bg-background/95 px-4 py-3 backdrop-blur-sm lg:bottom-0 lg:px-12">
         <form
           onSubmit={send}
@@ -267,6 +268,7 @@ export default function ForumPage() {
           </Button>
         </form>
       </div>
+      )}
     </div>
   );
 }
