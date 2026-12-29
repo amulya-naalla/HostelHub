@@ -38,6 +38,19 @@ interface OrderRow {
   items: { garment: string; quantity: number }[];
 }
 
+function formatSlotDate(dateStr: string | null): string {
+  if (!dateStr) return "Slot";
+  const parts = dateStr.split("-");
+  if (parts.length !== 3) return dateStr;
+  const d = new Date(Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])));
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+}
+
+function extractSlotTime(label: string | null): string | undefined {
+  if (!label) return undefined;
+  return label.replace(/^(Pickup|Delivery)\s*·\s*/i, "").trim();
+}
+
 // Read-only mirror of getApplicableStages in /api/laundry/[id] for list display
 // (keeps API routes untouched).
 function deriveOrderStages(services: string[]): LouvreStage[] {
@@ -60,6 +73,7 @@ export default function LaundryPage() {
   const [pickupSlots, setPickupSlots] = useState<SlotOpt[]>([]);
   const [deliverySlots, setDeliverySlots] = useState<SlotOpt[]>([]);
   const [loading, setLoading] = useState(true);
+  const [role, setRole] = useState("STUDENT");
   const [showForm, setShowForm] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -78,7 +92,14 @@ export default function LaundryPage() {
   const load = async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/laundry", { cache: "no-store" });
+      const [meRes, res] = await Promise.all([
+        fetch("/api/auth/me", { cache: "no-store" }),
+        fetch("/api/laundry", { cache: "no-store" }),
+      ]);
+      if (meRes.ok) {
+        const me = await meRes.json();
+        setRole(me.user?.role ?? "STUDENT");
+      }
       if (res.ok) {
         const data = await res.json();
         setOrders(data.orders || []);
@@ -86,9 +107,16 @@ export default function LaundryPage() {
         const dSlots: SlotOpt[] = data.deliverySlots || [];
         setPickupSlots(pSlots);
         setDeliverySlots(dSlots);
-        if (!pickupSlotId && pSlots[0]) setPickupSlotId(pSlots[0].id);
-        if (!deliverySlotId && dSlots[3]) setDeliverySlotId(dSlots[3].id);
-        else if (!deliverySlotId && dSlots[0]) setDeliverySlotId(dSlots[0].id);
+        const firstFreePickup = pSlots.find((s) => s.remaining > 0) ?? pSlots[0];
+        const nextPickupId = pickupSlotId || firstFreePickup?.id || "";
+        const nextPickupDate = pSlots.find((s) => s.id === nextPickupId)?.date ?? "";
+        if (!pickupSlotId && nextPickupId) setPickupSlotId(nextPickupId);
+        const validDelivery = dSlots.filter((s) => s.date && (!nextPickupDate || s.date > nextPickupDate));
+        const stillValid = validDelivery.some((s) => s.id === deliverySlotId);
+        if (!stillValid) {
+          const firstFreeDelivery = validDelivery.find((s) => s.remaining > 0) ?? validDelivery[0];
+          setDeliverySlotId(firstFreeDelivery?.id || "");
+        }
       } else {
         setError("Could not load laundry orders. Please try again.");
       }
@@ -137,6 +165,12 @@ export default function LaundryPage() {
       setError("Select a delivery slot.");
       return;
     }
+    const selPickup = pickupSlots.find((s) => s.id === pickupSlotId);
+    const selDelivery = deliverySlots.find((s) => s.id === deliverySlotId);
+    if (selPickup?.date && selDelivery?.date && selDelivery.date <= selPickup.date) {
+      setError("Delivery slot must be on the next day or later after your pickup slot.");
+      return;
+    }
     if (!location.trim()) {
       setError("Enter a pickup and delivery location.");
       return;
@@ -169,31 +203,49 @@ export default function LaundryPage() {
     }
   };
 
+  const selectedPickupDate = pickupSlots.find((s) => s.id === pickupSlotId)?.date ?? null;
+  const availableDeliverySlots = selectedPickupDate
+    ? deliverySlots.filter((s) => s.date && s.date > selectedPickupDate)
+    : deliverySlots;
+
+  const handleSelectPickup = (slot: SlotOpt) => {
+    setPickupSlotId(slot.id);
+    if (!slot.date) return;
+    const validDelivery = deliverySlots.filter((d) => d.date && d.date > slot.date!);
+    const stillValid = validDelivery.some((d) => d.id === deliverySlotId && d.remaining > 0);
+    if (!stillValid) {
+      const next = validDelivery.find((d) => d.remaining > 0) ?? validDelivery[0];
+      setDeliverySlotId(next?.id || "");
+    }
+  };
+
   const pickupWindows: WindowSlotItem[] = pickupSlots.map((s) => {
     const selected = pickupSlotId === s.id;
     const state = selected ? "selected" : s.remaining === 0 ? "full" : "free";
+    const timeText = extractSlotTime(s.label);
     return {
       id: s.id,
-      label: s.date ? s.date.slice(5) : "Pickup",
-      sublabel: s.label ?? undefined,
+      label: formatSlotDate(s.date),
+      sublabel: timeText,
       capacityText: s.remaining === 0 ? "Full" : `${s.remaining} left`,
       state,
-      ariaLabel: `Pickup ${s.date ?? ""} ${s.label ?? ""}, ${state === "full" ? "full" : `${s.remaining} left`}`,
+      ariaLabel: `Pickup ${formatSlotDate(s.date)} ${timeText ?? ""}, ${state === "full" ? "full" : `${s.remaining} left`}`,
       disabled: s.remaining === 0,
-      onSelect: () => setPickupSlotId(s.id),
+      onSelect: () => handleSelectPickup(s),
     };
   });
 
-  const deliveryWindows: WindowSlotItem[] = deliverySlots.map((s) => {
+  const deliveryWindows: WindowSlotItem[] = availableDeliverySlots.map((s) => {
     const selected = deliverySlotId === s.id;
     const state = selected ? "selected" : s.remaining === 0 ? "full" : "free";
+    const timeText = extractSlotTime(s.label);
     return {
       id: s.id,
-      label: s.date ? s.date.slice(5) : "Delivery",
-      sublabel: s.label ?? undefined,
+      label: formatSlotDate(s.date),
+      sublabel: timeText,
       capacityText: s.remaining === 0 ? "Full" : `${s.remaining} left`,
       state,
-      ariaLabel: `Delivery ${s.date ?? ""} ${s.label ?? ""}, ${state === "full" ? "full" : `${s.remaining} left`}`,
+      ariaLabel: `Delivery ${formatSlotDate(s.date)} ${timeText ?? ""}, ${state === "full" ? "full" : `${s.remaining} left`}`,
       disabled: s.remaining === 0,
       onSelect: () => setDeliverySlotId(s.id),
     };
@@ -210,22 +262,24 @@ export default function LaundryPage() {
             Schedule pickup, track stages and print receipts.
           </p>
         </div>
-        <Button onClick={() => setShowForm((v) => !v)}>
-          {showForm ? (
-            <>
-              <X className="h-4 w-4" aria-hidden="true" />
-              Close form
-            </>
-          ) : (
-            <>
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              New order
-            </>
-          )}
-        </Button>
+        {role === "STUDENT" && (
+          <Button onClick={() => setShowForm((v) => !v)}>
+            {showForm ? (
+              <>
+                <X className="h-4 w-4" aria-hidden="true" />
+                Close form
+              </>
+            ) : (
+              <>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                New order
+              </>
+            )}
+          </Button>
+        )}
       </div>
 
-      {showForm && (
+      {role === "STUDENT" && showForm && (
         <section className="space-y-6 rounded-xl border border-amber-text/60 bg-panel p-5 dark:border-amber/60">
           <div>
             <h2 className="font-display text-2xl font-bold text-foreground">
@@ -386,8 +440,15 @@ export default function LaundryPage() {
               </div>
               <div className="space-y-2">
                 <Label>Delivery slot</Label>
+                {selectedPickupDate && (
+                  <p className="text-xs text-muted-foreground">
+                    Delivery is available from the next day after your selected pickup ({formatSlotDate(selectedPickupDate)}) onward.
+                  </p>
+                )}
                 {deliveryWindows.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">No delivery slots available.</p>
+                  <p className="text-sm text-muted-foreground">
+                    No delivery slots available after this pickup date. Choose an earlier pickup slot.
+                  </p>
                 ) : (
                   <WindowGrid
                     items={deliveryWindows}
@@ -435,8 +496,16 @@ export default function LaundryPage() {
       ) : orders.length === 0 ? (
         <EmptyState
           title="No laundry orders yet"
-          description="Select New order to reserve pickup and delivery windows."
-          action={<Button onClick={() => setShowForm(true)}>New order</Button>}
+          description={
+            role === "STUDENT"
+              ? "Select New order to reserve pickup and delivery windows."
+              : "Student laundry orders will appear here once placed."
+          }
+          action={
+            role === "STUDENT" ? (
+              <Button onClick={() => setShowForm(true)}>New order</Button>
+            ) : undefined
+          }
         />
       ) : (
         <div className="divide-y divide-border border-y border-border">

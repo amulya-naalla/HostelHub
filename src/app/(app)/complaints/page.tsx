@@ -59,6 +59,7 @@ interface ComplaintRow {
   title: string;
   category: string;
   description: string;
+  imageUrl?: string | null;
   status: string;
   assigneeRole: string;
   hostelName: string;
@@ -227,7 +228,7 @@ export default function ComplaintsPage() {
       const fd = new FormData();
       fd.append("file", clean);
       const res = await fetch("/api/uploads", { method: "POST", body: fd });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setFormError(data.error || "Upload failed. Use JPG, PNG, or WebP under 5 MB.");
         return;
@@ -441,7 +442,23 @@ export default function ComplaintsPage() {
                   />
                 </label>
                 {imageUrl && (
-                  <span className="text-sm font-medium text-rust-text">Photo attached</span>
+                  <div className="flex items-center gap-3">
+                    <img
+                      src={imageUrl}
+                      alt="Uploaded complaint preview"
+                      className="h-16 w-16 rounded-lg border border-border object-cover"
+                    />
+                    <div className="space-y-1">
+                      <span className="block text-sm font-medium text-rust-text">Photo attached</span>
+                      <button
+                        type="button"
+                        onClick={() => setImageUrl(null)}
+                        className="text-xs font-medium text-muted-foreground hover:text-foreground hover:underline"
+                      >
+                        Remove photo
+                      </button>
+                    </div>
+                  </div>
                 )}
               </div>
             </div>
@@ -560,6 +577,19 @@ export default function ComplaintsPage() {
                       {c.hostelName} · {c.authorLabel} · {formatIstDateTime(c.createdAt)} IST
                     </p>
                   </div>
+
+                  {c.imageUrl && (
+                    <Link
+                      href={`/complaints/${c.id}`}
+                      className="inline-block overflow-hidden rounded-lg border border-border focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-amber"
+                    >
+                      <img
+                        src={c.imageUrl}
+                        alt={`Attachment for ${c.title}`}
+                        className="h-28 w-44 object-cover"
+                      />
+                    </Link>
+                  )}
 
                   <LouvreProgress
                     stages={COMPLAINT_STAGES}

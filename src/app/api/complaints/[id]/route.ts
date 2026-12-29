@@ -44,9 +44,29 @@ export async function GET(
 
     const events = await prisma.statusEvent.findMany({
       where: { entityType: "complaint", entityId: id },
-      include: { actor: { select: { name: true, role: true } } },
+      include: { actor: { select: { id: true, name: true, role: true } } },
       orderBy: { at: "asc" },
     });
+
+    const maskAuthorForViewer =
+      c.isPrivate && user.role === "MESS_STAFF" && c.authorId !== user.id;
+
+    const sanitizedEvents = events.map((ev) => ({
+      id: ev.id,
+      fromStatus: ev.fromStatus,
+      toStatus: ev.toStatus,
+      note: ev.note,
+      at: ev.at,
+      actor: ev.actor
+        ? {
+            name:
+              maskAuthorForViewer && ev.actor.id === c.authorId
+                ? "Hostel Resident"
+                : ev.actor.name,
+            role: ev.actor.role,
+          }
+        : null,
+    }));
 
     return NextResponse.json({
       complaint: {
@@ -71,13 +91,13 @@ export async function GET(
         updatedAt: c.updatedAt,
         isMine: c.authorId === user.id,
         authorLabel:
-          user.role !== "STUDENT" || c.authorId === user.id
+          c.authorId === user.id || (user.role !== "STUDENT" && !maskAuthorForViewer)
             ? `${c.author.name}${c.author.roomNo ? ` (Rm ${c.author.roomNo})` : ""}`
             : "Hostel Resident",
         upvoteCount: c.upvotes.length,
         myUpvoted: c.upvotes.some((u) => u.userId === user.id),
       },
-      events,
+      events: sanitizedEvents,
     });
   } catch (err) {
     return handleApiError(err);

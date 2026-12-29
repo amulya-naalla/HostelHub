@@ -83,7 +83,8 @@ export async function GET(req: NextRequest) {
       updatedAt: c.updatedAt,
       isMine: c.authorId === user.id,
       authorLabel:
-        user.role !== "STUDENT" || c.authorId === user.id
+        c.authorId === user.id ||
+        (user.role !== "STUDENT" && !(c.isPrivate && user.role === "MESS_STAFF"))
           ? `${c.author.name}${c.author.roomNo ? ` (Rm ${c.author.roomNo})` : ""}`
           : "Hostel Resident",
       upvoteCount: c.upvotes.length,

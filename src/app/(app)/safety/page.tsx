@@ -17,17 +17,6 @@ export default function SafetyPage() {
   const [contacts, setContacts] = useState<
     { id: string; name: string; phone: string; relation: string }[]
   >([]);
-  const [nightReqs, setNightReqs] = useState<
-    {
-      id: string;
-      type: string;
-      location: string;
-      requestedFor: string;
-      note: string | null;
-      status: string;
-      student?: { name: string };
-    }[]
-  >([]);
   const [visitors, setVisitors] = useState<
     {
       id: string;
@@ -59,11 +48,6 @@ export default function SafetyPage() {
   const [tcPhone, setTcPhone] = useState("");
   const [tcRel, setTcRel] = useState("");
 
-  const [nrType, setNrType] = useState("Escort walk");
-  const [nrLoc, setNrLoc] = useState("");
-  const [nrTime, setNrTime] = useState("");
-  const [nrNote, setNrNote] = useState("");
-
   const [vName, setVName] = useState("");
   const [vPhone, setVPhone] = useState("");
   const [vRel, setVRel] = useState("");
@@ -80,10 +64,9 @@ export default function SafetyPage() {
   const load = async () => {
     if (!didInitialLoad.current) setLoading(true);
     try {
-      const [meRes, tcRes, nrRes, vRes, iRes] = await Promise.all([
+      const [meRes, tcRes, vRes, iRes] = await Promise.all([
         fetch("/api/auth/me", { cache: "no-store" }),
         fetch("/api/safety/trusted-contacts", { cache: "no-store" }),
-        fetch("/api/safety/night-requests", { cache: "no-store" }),
         fetch("/api/safety/visitors", { cache: "no-store" }),
         fetch("/api/safety/incidents", { cache: "no-store" }),
       ]);
@@ -92,7 +75,6 @@ export default function SafetyPage() {
         setRole(me.user?.role ?? "STUDENT");
       }
       if (tcRes.ok) setContacts((await tcRes.json()).contacts || []);
-      if (nrRes.ok) setNightReqs((await nrRes.json()).requests || []);
       if (vRes.ok) setVisitors((await vRes.json()).visitors || []);
       if (iRes.ok) setIncidents((await iRes.json()).incidents || []);
     } finally {
@@ -137,35 +119,6 @@ export default function SafetyPage() {
       load();
     } catch {
       setFormErr("contact", "Could not reach the server. Please try again.");
-    }
-  };
-
-  const addNightReq = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setFormErr("night", null);
-    if (!nrType.trim() || !nrLoc.trim() || !nrTime) {
-      setFormErr("night", "Request type, location, and time are all required.");
-      return;
-    }
-    try {
-      const res = await fetch("/api/safety/night-requests", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          type: nrType,
-          location: nrLoc,
-          requestedFor: nrTime,
-          note: nrNote,
-        }),
-      });
-      const d = await res.json().catch(() => ({}));
-      if (!res.ok) return setFormErr("night", d.error || "Could not submit night request.");
-      setNrLoc("");
-      setNrNote("");
-      load();
-    } catch {
-      setFormErr("night", "Could not reach the server. Please try again.");
     }
   };
 
@@ -356,137 +309,6 @@ export default function SafetyPage() {
               Add contact
             </Button>
           </form>
-        )}
-      </section>
-
-      {/* Night Security Requests */}
-      <section className="space-y-4 border-t border-border pt-8">
-        <div>
-          <h2 className="font-display text-2xl font-bold text-foreground">
-            Night request
-          </h2>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            Request an escort walk or night-time security assistance.
-          </p>
-        </div>
-
-        {role === "STUDENT" && (
-          <form
-            noValidate
-            onSubmit={addNightReq}
-            className="grid grid-cols-1 gap-3 rounded-xl border border-border bg-panel p-5 sm:grid-cols-2"
-          >
-            {formErrors.night && (
-              <div className="sm:col-span-2">
-                <ErrorBanner message={formErrors.night} />
-              </div>
-            )}
-            <Input
-              id="nr-type"
-              required
-              placeholder="Type (e.g., Escort walk)"
-              value={nrType}
-              onChange={(e) => setNrType(e.target.value)}
-            />
-            <Input
-              id="nr-loc"
-              required
-              placeholder="Location"
-              value={nrLoc}
-              onChange={(e) => setNrLoc(e.target.value)}
-            />
-            <Input
-              id="nr-time"
-              required
-              type="datetime-local"
-              aria-label="Requested date and time"
-              value={nrTime}
-              onChange={(e) => setNrTime(e.target.value)}
-            />
-            <Input
-              id="nr-note"
-              placeholder="Note (optional)"
-              value={nrNote}
-              onChange={(e) => setNrNote(e.target.value)}
-            />
-            <Button type="submit" variant="outline" className="sm:col-span-2 sm:w-fit">
-              Submit night request
-            </Button>
-          </form>
-        )}
-
-        {nightReqs.length > 0 && (
-          <div className="divide-y divide-border border-y border-border">
-            {nightReqs.map((r) => (
-              <div
-                key={r.id}
-                className="flex flex-wrap items-center justify-between gap-3 py-4"
-              >
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <StatusBadge status={r.status} />
-                    <span className="text-base font-semibold text-foreground">
-                      {r.type}
-                    </span>
-                  </div>
-                  <p className="text-sm text-muted-foreground">
-                    {r.location} · {formatIstDateTime(r.requestedFor)} IST
-                  </p>
-                </div>
-                {(role === "SECURITY" || role === "ADMIN") && (
-                  <div className="flex gap-2">
-                    {r.status === "REQUESTED" && (
-                      <Button
-                        size="sm"
-                        onClick={async () => {
-                          await fetch("/api/safety/night-requests", {
-                            method: "PATCH",
-                            headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({ id: r.id, toStatus: "ACCEPTED" }),
-                          });
-                          load();
-                        }}
-                      >
-                        Accept
-                      </Button>
-                    )}
-                    {r.status === "ACCEPTED" && (
-                      <Button
-                        size="sm"
-                        onClick={async () => {
-                          await fetch("/api/safety/night-requests", {
-                            method: "PATCH",
-                            headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({ id: r.id, toStatus: "COMPLETED" }),
-                          });
-                          load();
-                        }}
-                      >
-                        Complete
-                      </Button>
-                    )}
-                  </div>
-                )}
-                {role === "STUDENT" &&
-                  ["REQUESTED", "ACCEPTED"].includes(r.status) && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={async () => {
-                        await fetch("/api/safety/night-requests", {
-                          method: "PATCH",
-                          headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({ id: r.id, toStatus: "CANCELLED" }),
-                        });
-                        load();
-                      }}
-                    >
-                      Cancel request
-                    </Button>
-                  )}
-              </div>
-            ))}
-          </div>
         )}
       </section>
 

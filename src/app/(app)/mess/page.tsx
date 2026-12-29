@@ -82,9 +82,17 @@ export default function MessPage() {
   };
 
   useEffect(() => {
+    setNotice(null);
+    setError(null);
     load(date);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [date]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), 4000);
+    return () => clearTimeout(t);
+  }, [notice]);
 
   const callChoice = async (payload: Record<string, unknown>, successMsg: string) => {
     setError(null);

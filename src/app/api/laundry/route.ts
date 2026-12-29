@@ -35,7 +35,11 @@ export async function GET() {
         take: 60,
       }),
       prisma.slot.findMany({
-        where: { kind: { in: ["LAUNDRY_PICKUP", "LAUNDRY_DELIVERY"] }, blocked: false },
+        where: {
+          kind: { in: ["LAUNDRY_PICKUP", "LAUNDRY_DELIVERY"] },
+          blocked: false,
+          startsAt: { gt: new Date() },
+        },
         orderBy: { startsAt: "asc" },
       }),
     ]);
@@ -127,8 +131,11 @@ export async function POST(req: NextRequest) {
     if (!deliverySlot || deliverySlot.kind !== "LAUNDRY_DELIVERY") {
       throw new AppError(404, "Delivery slot not found");
     }
-    if (deliverySlot.startsAt.getTime() <= pickupSlot.startsAt.getTime()) {
-      throw new AppError(400, "Delivery slot must be after pickup slot");
+    if (pickupSlot.startsAt.getTime() <= Date.now()) {
+      throw new AppError(400, "Pickup slot has already started or passed. Choose an upcoming slot.");
+    }
+    if (!pickupSlot.date || !deliverySlot.date || deliverySlot.date <= pickupSlot.date) {
+      throw new AppError(400, "Delivery slot must be on the next day or later after your pickup slot.");
     }
 
     const orderCode = `LDR-${generateShortCode(6)}`;

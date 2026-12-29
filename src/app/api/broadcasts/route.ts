@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requireApiUser, requireApiRole } from "@/lib/auth";
+import { requireApiUser, requireApiRole, logAudit } from "@/lib/auth";
 import { handleApiError, AppError } from "@/lib/errors";
 import { notify } from "@/lib/engines/notify";
 
@@ -122,6 +122,40 @@ export async function POST(req: NextRequest) {
     );
 
     return NextResponse.json({ id: broadcast.id, broadcast }, { status: 201 });
+  } catch (err) {
+    return handleApiError(err);
+  }
+}
+
+const patchSchema = z.object({
+  id: z.string().min(1),
+  active: z.boolean(),
+});
+
+export async function PATCH(req: NextRequest) {
+  try {
+    const user = await requireApiRole(["WARDEN", "ADMIN"]);
+    const body = patchSchema.parse(await req.json());
+
+    const existing = await prisma.broadcast.findUnique({ where: { id: body.id } });
+    if (!existing) {
+      throw new AppError(404, "Broadcast not found");
+    }
+
+    const updated = await prisma.broadcast.update({
+      where: { id: body.id },
+      data: { active: body.active },
+    });
+
+    await logAudit({
+      actorId: user.id,
+      action: body.active ? "BROADCAST_RESUMED" : "BROADCAST_STOPPED",
+      entityType: "broadcast",
+      entityId: body.id,
+      details: { title: existing.title },
+    });
+
+    return NextResponse.json({ ok: true, broadcast: updated });
   } catch (err) {
     return handleApiError(err);
   }

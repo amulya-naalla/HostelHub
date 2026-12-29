@@ -54,7 +54,7 @@ export function WindowButton({
       aria-pressed={item.state === "selected"}
       onClick={item.onSelect}
       className={cn(
-        "relative flex min-h-[60px] min-w-[68px] flex-col items-center justify-between overflow-hidden rounded-[2px] px-1.5 py-2 text-center transition-opacity focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-amber",
+        "relative isolate flex min-h-[60px] min-w-[68px] flex-col items-center justify-between overflow-hidden rounded-[2px] px-1.5 py-2 text-center transition-opacity focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-amber",
         STATE_CLASSES[item.state],
         className
       )}
@@ -76,12 +76,24 @@ export function WindowButton({
         {item.label}
       </span>
 
-      <span className="relative z-10 flex items-center gap-0.5 text-[11px] font-medium leading-tight">
-        {item.state === "locked" && (
-          <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
-        )}
-        <span>{item.capacityText ?? item.sublabel ?? STATE_SHORT_TAG[item.state]}</span>
-      </span>
+      {item.sublabel && item.capacityText ? (
+        <span className="relative z-10 flex flex-col items-center gap-0.5 text-[11px] leading-tight">
+          <span className="font-medium whitespace-nowrap">{item.sublabel}</span>
+          <span className="flex items-center gap-0.5 font-normal opacity-85">
+            {item.state === "locked" && (
+              <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+            )}
+            <span>{item.capacityText}</span>
+          </span>
+        </span>
+      ) : (
+        <span className="relative z-10 flex items-center gap-0.5 text-[11px] font-medium leading-tight">
+          {item.state === "locked" && (
+            <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+          )}
+          <span>{item.capacityText ?? item.sublabel ?? STATE_SHORT_TAG[item.state]}</span>
+        </span>
+      )}
     </button>
   );
 }
@@ -162,7 +174,7 @@ export function WindowGrid({
             <WindowButton
               key={item.id}
               item={item}
-              className="sm:min-w-[104px] sm:flex-1 sm:max-w-[180px]"
+              className="sm:min-w-[136px] sm:flex-1 sm:max-w-[180px]"
             />
           ))}
         </div>
@@ -202,7 +214,7 @@ export function WindowMatrix({
             <tr className="border-b border-window-sill">
               <th
                 scope="col"
-                className="sticky left-0 z-20 min-w-[152px] border-r border-window-sill bg-window-wall px-3.5 py-3 text-xs font-semibold text-muted-foreground"
+                className="sticky left-0 z-40 min-w-[140px] max-w-[164px] border-r border-window-sill bg-window-wall px-3 py-3 text-xs font-semibold text-muted-foreground shadow-[2px_0_6px_rgba(0,0,0,0.08)] sm:min-w-[152px] sm:px-3.5"
               >
                 Facility / court
               </th>
@@ -222,7 +234,7 @@ export function WindowMatrix({
               <tr key={row.id}>
                 <th
                   scope="row"
-                  className="sticky left-0 z-10 min-w-[152px] border-r border-window-sill bg-window-wall px-3.5 py-2.5 align-middle"
+                  className="sticky left-0 z-30 min-w-[140px] max-w-[164px] border-r border-window-sill bg-window-wall px-3 py-2.5 align-middle shadow-[2px_0_6px_rgba(0,0,0,0.08)] sm:min-w-[152px] sm:px-3.5"
                 >
                   <p className="text-sm font-semibold leading-snug text-foreground">
                     {row.label}

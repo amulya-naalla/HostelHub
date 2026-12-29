@@ -33,7 +33,6 @@ export async function POST() {
       await tx.complaint.deleteMany();
       await tx.outpass.deleteMany();
       await tx.sosAlert.deleteMany();
-      await tx.nightRequest.deleteMany();
       await tx.visitor.deleteMany();
       await tx.incident.deleteMany();
       await tx.notification.deleteMany();

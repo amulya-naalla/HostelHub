@@ -34,12 +34,15 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await requireApiRole(["WARDEN", "ADMIN"]);
+    const user = await requireApiRole(["WARDEN", "SECURITY", "ADMIN"]);
     const { id } = await context.params;
     const existing = await prisma.announcement.findUnique({ where: { id } });
     if (!existing) throw new AppError(404, "Announcement not found");
     if (user.role === "WARDEN" && existing.authorId !== user.id && existing.hostelId !== user.hostelId) {
       throw new AppError(403, "You can only modify your own hostel's announcements");
+    }
+    if (user.role === "SECURITY" && existing.authorId !== user.id) {
+      throw new AppError(403, "You can only modify announcements you posted");
     }
     const body = patchSchema.parse(await req.json());
     await prisma.announcement.update({
@@ -57,11 +60,11 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await requireApiRole(["WARDEN", "ADMIN"]);
+    const user = await requireApiRole(["WARDEN", "SECURITY", "ADMIN"]);
     const { id } = await context.params;
     const existing = await prisma.announcement.findUnique({ where: { id } });
     if (!existing) throw new AppError(404, "Announcement not found");
-    if (user.role === "WARDEN" && existing.authorId !== user.id) {
+    if ((user.role === "WARDEN" || user.role === "SECURITY") && existing.authorId !== user.id) {
       throw new AppError(403, "You can only delete announcements you posted");
     }
     await prisma.announcement.delete({ where: { id } });

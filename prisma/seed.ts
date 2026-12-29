@@ -149,6 +149,33 @@ export async function runSeed(client: PrismaClient = prisma) {
     },
   });
 
+  // Ensure every hostel has at least one active warden account
+  for (let i = 0; i < hostels.length; i++) {
+    const h = hostels[i];
+    if (h.id === kalam.id || h.id === gargi.id) continue;
+    const existingWarden = await client.user.findFirst({
+      where: { role: "WARDEN", hostelId: h.id, isActive: true },
+      select: { id: true },
+    });
+    if (existingWarden) continue;
+    const slug = h.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+    await client.user.upsert({
+      where: { email: `warden.${slug}@iith.local` },
+      update: { hostelId: h.id, role: "WARDEN", isActive: true },
+      create: {
+        role: "WARDEN",
+        name: `Warden (${h.name})`,
+        email: `warden.${slug}@iith.local`,
+        passwordHash,
+        hostelId: h.id,
+        phone: `+91-90000-${String(10100 + i).slice(-5)}`,
+      },
+    });
+  }
+
   await client.user.upsert({
     where: { email: "security@iith.local" },
     update: {},

@@ -88,6 +88,7 @@ export default function ComplaintDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState("");
+  const [reopenOpen, setReopenOpen] = useState(false);
   const [acting, setActing] = useState(false);
   const [dupOpen, setDupOpen] = useState(false);
   const [dupCandidates, setDupCandidates] = useState<
@@ -317,43 +318,43 @@ export default function ComplaintDetailPage() {
         )}
       </section>
 
-      {/* Actions */}
+      {/* Actions — full staff panel, or minimal confirm/reopen only for student's resolved issue */}
+      {isStaff ? (
       <section className="space-y-3 rounded-xl border border-border bg-panel p-5">
         <h2 className="font-display text-xl font-bold text-foreground">Actions</h2>
         {error && <ErrorBanner message={error} />}
         <Textarea
           value={note}
           onChange={(e) => setNote(e.target.value)}
-          placeholder="Optional note (required when rejecting or reopening)"
+          placeholder="Optional note (required when rejecting)"
         />
         <div className="flex flex-wrap gap-2">
-          {isStaff && c.status === "REPORTED" && (
+          {c.status === "REPORTED" && (
             <Button size="sm" disabled={acting} onClick={() => updateStatus("PENDING")}>
               Acknowledge (Pending)
             </Button>
           )}
-          {isStaff && ["REPORTED", "PENDING", "REOPENED"].includes(c.status) && (
+          {["REPORTED", "PENDING", "REOPENED"].includes(c.status) && (
             <Button size="sm" disabled={acting} onClick={() => updateStatus("ONGOING")}>
               Start work (Ongoing)
             </Button>
           )}
-          {isStaff && ["PENDING", "ONGOING", "REOPENED"].includes(c.status) && (
+          {["PENDING", "ONGOING", "REOPENED"].includes(c.status) && (
             <Button size="sm" disabled={acting} onClick={() => updateStatus("RESOLVED")}>
               Mark resolved
             </Button>
           )}
-          {isStaff &&
-            ["REPORTED", "PENDING", "ONGOING", "REOPENED"].includes(c.status) && (
-              <Button
-                size="sm"
-                variant="destructive"
-                disabled={acting}
-                onClick={() => updateStatus("REJECTED", true)}
-              >
-                Reject
-              </Button>
-            )}
-          {(c.isMine || role === "ADMIN") && c.status === "RESOLVED" && (
+          {["REPORTED", "PENDING", "ONGOING", "REOPENED"].includes(c.status) && (
+            <Button
+              size="sm"
+              variant="destructive"
+              disabled={acting}
+              onClick={() => updateStatus("REJECTED", true)}
+            >
+              Reject
+            </Button>
+          )}
+          {role === "ADMIN" && c.status === "RESOLVED" && (
             <>
               <Button size="sm" disabled={acting} onClick={() => updateStatus("CLOSED")}>
                 Confirm fix (Close)
@@ -368,7 +369,7 @@ export default function ComplaintDetailPage() {
               </Button>
             </>
           )}
-          {isStaff && !c.duplicateOf && (
+          {!c.duplicateOf && (
             <Button
               size="sm"
               variant="outline"
@@ -420,6 +421,36 @@ export default function ComplaintDetailPage() {
           </div>
         )}
       </section>
+      ) : c.isMine && c.status === "RESOLVED" ? (
+        <section className="space-y-3 rounded-xl border border-border bg-panel p-5">
+          {error && <ErrorBanner message={error} />}
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" disabled={acting} onClick={() => updateStatus("CLOSED")}>
+              Confirm fix (Close)
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={acting}
+              onClick={() => setReopenOpen((v) => !v)}
+            >
+              Reopen issue
+            </Button>
+          </div>
+          {reopenOpen && (
+            <div className="space-y-2 pt-2">
+              <Textarea
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="Tell staff why this issue needs to be reopened"
+              />
+              <Button size="sm" disabled={acting} onClick={() => updateStatus("REOPENED", true)}>
+                Submit reopen request
+              </Button>
+            </div>
+          )}
+        </section>
+      ) : null}
 
       {/* Status History */}
       <section className="space-y-4">

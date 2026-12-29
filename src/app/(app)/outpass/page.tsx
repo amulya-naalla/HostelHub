@@ -86,7 +86,9 @@ export default function OutpassPage() {
   const [destination, setDestination] = useState("");
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -108,6 +110,31 @@ export default function OutpassPage() {
   useEffect(() => {
     load();
   }, []);
+
+  const cancelOutpass = async (id: string, destination: string) => {
+    if (!window.confirm(`Cancel your outpass to ${destination}?`)) return;
+    setError(null);
+    setNotice(null);
+    setCancellingId(id);
+    try {
+      const res = await fetch(`/api/outpass/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "cancel" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error || "Could not cancel outpass.");
+        return;
+      }
+      setNotice(`Outpass to ${destination} cancelled.`);
+      await load();
+    } catch {
+      setError("Could not reach the server. Please try again.");
+    } finally {
+      setCancellingId(null);
+    }
+  };
 
   const createOutpass = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -239,6 +266,14 @@ export default function OutpassPage() {
       )}
 
       {!showForm && error && <ErrorBanner message={error} />}
+      {notice && (
+        <p
+          role="status"
+          className="rounded-lg border border-rust/40 bg-rust/10 px-4 py-3 text-sm font-medium text-foreground"
+        >
+          {notice}
+        </p>
+      )}
 
       {loading ? (
         <LoadingState label="Loading outpasses…" />
@@ -254,29 +289,52 @@ export default function OutpassPage() {
         <div className="divide-y divide-border border-y border-border">
           {items.map((o) => {
             const prog = mapOutpassProgress(o.status, o.late);
+            const canCancel = ["AWAITING_PARENT", "PENDING_WARDEN", "APPROVED"].includes(o.status);
             return (
-              <Link
-                key={o.id}
-                href={`/outpass/${o.id}`}
-                className="block space-y-3 py-5 transition-colors hover:bg-panel/60 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-[-3px] focus-visible:outline-amber"
-              >
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <p className="text-lg font-bold text-foreground">{o.destination}</p>
-                  <span className="text-xs text-muted-foreground">{o.hostelName}</span>
+              <div key={o.id} className="space-y-3 py-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <Link
+                    href={`/outpass/${o.id}`}
+                    className="min-w-0 flex-1 space-y-1.5 rounded-lg focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-amber"
+                  >
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <p className="text-lg font-bold text-foreground hover:text-amber-text">
+                        {o.destination}
+                      </p>
+                      <span className="text-xs text-muted-foreground">{o.hostelName}</span>
+                    </div>
+                    <p className="text-sm text-muted-foreground">
+                      {o.studentName} · {o.reason}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Out: {formatIstDateTime(o.outAt)} · Back: {formatIstDateTime(o.expectedInAt)} IST
+                    </p>
+                  </Link>
+                  {canCancel && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="destructive"
+                      disabled={cancellingId === o.id}
+                      onClick={() => cancelOutpass(o.id, o.destination)}
+                      className="shrink-0"
+                    >
+                      {cancellingId === o.id ? "Cancelling…" : "Cancel outpass"}
+                    </Button>
+                  )}
                 </div>
-                <p className="text-sm text-muted-foreground">
-                  {o.studentName} · {o.reason}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  Out: {formatIstDateTime(o.outAt)} · Back: {formatIstDateTime(o.expectedInAt)} IST
-                </p>
-                <LouvreProgress
-                  stages={OUTPASS_STAGES}
-                  currentIndex={prog.currentIndex}
-                  allCompleted={prog.allCompleted}
-                  note={prog.note}
-                />
-              </Link>
+                <Link
+                  href={`/outpass/${o.id}`}
+                  className="block rounded-lg focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-amber"
+                >
+                  <LouvreProgress
+                    stages={OUTPASS_STAGES}
+                    currentIndex={prog.currentIndex}
+                    allCompleted={prog.allCompleted}
+                    note={prog.note}
+                  />
+                </Link>
+              </div>
             );
           })}
         </div>

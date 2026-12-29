@@ -44,7 +44,7 @@ export default async function MorePage() {
     {
       href: "/safety",
       label: "Safety center",
-      desc: "SOS, trusted contacts, night requests, visitors and incidents",
+      desc: "SOS, trusted contacts, visitors and incidents",
       icon: ShieldAlert,
     },
   ];

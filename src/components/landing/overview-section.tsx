@@ -21,7 +21,7 @@ const STAFF_ROLE_LIST: { num: string; role: Role; desc: string }[] = [
   {
     num: "02",
     role: "SECURITY",
-    desc: "Gate QR scan, SOS response, night requests, incidents, and unannounced visitors.",
+    desc: "Gate QR scan, SOS response, incidents, and unannounced visitors.",
   },
   {
     num: "03",

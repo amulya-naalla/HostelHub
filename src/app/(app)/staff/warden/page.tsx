@@ -24,6 +24,7 @@ export default function WardenPage() {
       id: string;
       title: string;
       message: string;
+      active: boolean;
       ackCount: number;
       totalStudents?: number;
       safeList?: { id: string; name: string }[];
@@ -35,6 +36,7 @@ export default function WardenPage() {
   const [bMsg, setBMsg] = useState("");
   const [bConfirm, setBConfirm] = useState(false);
   const [bError, setBError] = useState<string | null>(null);
+  const [stoppingId, setStoppingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -118,6 +120,31 @@ export default function WardenPage() {
       load();
     } catch {
       setBError("Could not reach the server. Please try again.");
+    }
+  };
+
+  const stopBroadcast = async (id: string, title: string) => {
+    setError(null);
+    setBError(null);
+    setNotice(null);
+    setStoppingId(id);
+    try {
+      const res = await fetch("/api/broadcasts", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, active: false }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setBError(d.error || "Could not stop broadcast.");
+        return;
+      }
+      setNotice(`Emergency broadcast "${title}" stopped.`);
+      load();
+    } catch {
+      setBError("Could not reach the server. Please try again.");
+    } finally {
+      setStoppingId(null);
     }
   };
 
@@ -241,14 +268,33 @@ export default function WardenPage() {
           </form>
 
           {broadcasts.length > 0 && (
-            <div className="space-y-2 pt-2 border-t">
-              {broadcasts.slice(0, 3).map((b) => (
-                <div key={b.id} className="rounded-lg bg-muted/60 p-2.5 text-xs space-y-1">
-                  <div className="flex items-center justify-between">
-                    <strong>{b.title}</strong>
-                    <Badge variant="outline">
-                      <Users className="mr-1 h-3 w-3" /> {b.ackCount}/{b.totalStudents ?? "?"} replied
-                    </Badge>
+            <div className="space-y-2 border-t pt-2">
+              {broadcasts.slice(0, 5).map((b) => (
+                <div key={b.id} className="space-y-1.5 rounded-lg bg-muted/60 p-2.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <strong>{b.title}</strong>
+                      <Badge variant={b.active ? "danger" : "outline"}>
+                        {b.active ? "Active" : "Stopped"}
+                      </Badge>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Badge variant="outline">
+                        <Users className="mr-1 h-3 w-3" /> {b.ackCount}/{b.totalStudents ?? "?"} replied
+                      </Badge>
+                      {b.active && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={stoppingId === b.id}
+                          onClick={() => stopBroadcast(b.id, b.title)}
+                          className="h-7 px-2 text-xs"
+                        >
+                          {stoppingId === b.id ? "Stopping…" : "Stop broadcast"}
+                        </Button>
+                      )}
+                    </div>
                   </div>
                   {b.needHelpList && b.needHelpList.length > 0 && (
                     <p className="text-[11px] font-semibold text-red-600 dark:text-red-400">

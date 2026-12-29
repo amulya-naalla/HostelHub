@@ -15,6 +15,8 @@ import {
   Shirt,
   ClipboardList,
   Settings,
+  Phone,
+  LogOut,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ROLE_HOME, type Role } from "@/lib/constants";
@@ -110,6 +112,7 @@ const ROLE_ALLOWED_PREFIXES: Record<Role, string[]> = {
   ],
   WARDEN: [
     "/staff/warden",
+    "/outpass",
     "/complaints",
     "/announcements",
     "/safety",
@@ -220,11 +223,11 @@ export function AppShell({
 
       {/* Top Header (DESIGN.md section 6) */}
       <header className="no-print sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur-sm">
-        <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 lg:flex-nowrap lg:px-12 lg:py-3.5">
+        <div className="mx-auto flex w-full max-w-[1440px] flex-nowrap items-center justify-between gap-2 px-3 py-3 sm:gap-4 sm:px-4 lg:px-12 lg:py-3.5">
           {/* Left: HostelHub wordmark only (no letter tile) */}
           <Link
             href={ROLE_HOME[user.role]}
-            className="shrink-0 font-display text-[22px] font-bold leading-none tracking-[-0.02em] text-foreground focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-amber"
+            className="shrink-0 font-display text-[20px] font-bold leading-none tracking-[-0.02em] text-foreground focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-amber sm:text-[22px]"
           >
             HostelHub
           </Link>
@@ -254,28 +257,32 @@ export function AppShell({
             })}
           </nav>
 
-          {/* Right: Action buttons (wrap gracefully on narrow phones) */}
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            {demoMode && (
+          {/* Right: Compact icon actions (Parent's phone only for students in demo mode) */}
+          <div className="flex shrink-0 items-center justify-end gap-1.5 sm:gap-2">
+            {demoMode && user.role === "STUDENT" && (
               <a
                 href="/demo/sms"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-lg border border-border-strong bg-transparent px-3.5 text-sm font-semibold text-foreground transition-colors hover:bg-raised focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-amber"
+                aria-label="Parent's phone simulator"
+                title="Parent's phone"
+                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border-strong bg-transparent text-foreground transition-colors hover:bg-raised focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-amber"
               >
-                Parent&apos;s phone
+                <Phone className="h-[18px] w-[18px]" aria-hidden="true" />
               </a>
             )}
             <Link
               href="/notifications"
+              aria-label={unreadCount > 0 ? `Alerts (${unreadCount} unread)` : "Alerts"}
+              title="Alerts"
               className={cn(
-                "inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-border-strong bg-transparent px-3.5 text-sm font-semibold text-foreground transition-colors hover:bg-raised focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-amber",
+                "relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border-strong bg-transparent text-foreground transition-colors hover:bg-raised focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-amber",
                 pathname === "/notifications" && "bg-raised"
               )}
             >
-              <span>Alerts</span>
+              <Bell className="h-[18px] w-[18px]" aria-hidden="true" />
               {unreadCount > 0 && (
-                <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-[2px] bg-amber px-1 text-xs font-bold text-on-amber">
+                <span className="absolute -right-1 -top-1 inline-flex h-5 min-w-[20px] items-center justify-center rounded-[2px] bg-amber px-1 text-[11px] font-bold leading-none text-on-amber">
                   {unreadCount > 9 ? "9+" : unreadCount}
                 </span>
               )}
@@ -284,9 +291,11 @@ export function AppShell({
             <button
               type="button"
               onClick={logout}
-              className="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-lg border border-border-strong bg-transparent px-3.5 text-sm font-semibold text-foreground transition-colors hover:bg-raised focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-amber"
+              aria-label="Log out"
+              title="Log out"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border-strong bg-transparent text-foreground transition-colors hover:bg-raised focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-amber"
             >
-              Log out
+              <LogOut className="h-[18px] w-[18px]" aria-hidden="true" />
             </button>
           </div>
         </div>
