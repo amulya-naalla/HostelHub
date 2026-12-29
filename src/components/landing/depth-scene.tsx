@@ -14,8 +14,8 @@ export interface StageSceneConfig {
 export interface StageState {
   fromIdx: number;
   toIdx: number;
-  fromX: number; // viewport widths (-1..1)
-  toX: number; // viewport widths (-1..1)
+  fromY: number; // viewport heights (-1..1), + moves UP
+  toY: number; // viewport heights (-1..1), + moves UP
   fromScale: number;
   toScale: number;
   scroll: number; // 0..1 gentle vertical depth shift
@@ -26,11 +26,11 @@ export interface StageState {
 const VERTEX_SHADER = `
   attribute vec2 aPos;
   attribute vec2 aUv;
-  uniform float uOffsetX;
+  uniform float uOffsetY;
   varying vec2 vUv;
   void main() {
     vUv = aUv;
-    gl_Position = vec4(aPos.x + uOffsetX * 2.0, aPos.y, 0.0, 1.0);
+    gl_Position = vec4(aPos.x, aPos.y + uOffsetY * 2.0, 0.0, 1.0);
   }
 `;
 
@@ -250,7 +250,7 @@ export const CampusDepthStage = memo(function CampusDepthStage({
     gl.vertexAttribPointer(aUv, 2, gl.FLOAT, false, 16, 8);
 
     const loc = {
-      uOffsetX: gl.getUniformLocation(program, "uOffsetX"),
+      uOffsetY: gl.getUniformLocation(program, "uOffsetY"),
       uColor: gl.getUniformLocation(program, "uColor"),
       uDepth: gl.getUniformLocation(program, "uDepth"),
       uPointer: gl.getUniformLocation(program, "uPointer"),
@@ -315,11 +315,11 @@ export const CampusDepthStage = memo(function CampusDepthStage({
     };
     canvas.addEventListener("webglcontextlost", onContextLost);
 
-    const drawPlane = (idx: number, offsetX: number, scale: number): boolean => {
+    const drawPlane = (idx: number, offsetY: number, scale: number): boolean => {
       const entry = entries[idx];
       const sc = scenes[idx];
       if (!entry?.ready || !entry.colorTex || !entry.depthTex || !sc) return false;
-      if (Math.abs(offsetX) >= 1.02) return true;
+      if (Math.abs(offsetY) >= 1.02) return true;
 
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, entry.colorTex);
@@ -329,7 +329,7 @@ export const CampusDepthStage = memo(function CampusDepthStage({
       gl.bindTexture(gl.TEXTURE_2D, entry.depthTex);
       gl.uniform1i(loc.uDepth, 1);
 
-      gl.uniform1f(loc.uOffsetX, offsetX);
+      gl.uniform1f(loc.uOffsetY, offsetY);
       gl.uniform2f(loc.uPointer, smoothedPx, smoothedPy);
       gl.uniform2f(loc.uResolution, bufW, bufH);
       gl.uniform1f(loc.uImageAspect, entry.aspect);
@@ -387,8 +387,8 @@ export const CampusDepthStage = memo(function CampusDepthStage({
 
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
-      const okA = drawPlane(st.fromIdx, st.fromX, st.fromScale);
-      const okB = needB ? drawPlane(st.toIdx, st.toX, st.toScale) : true;
+      const okA = drawPlane(st.fromIdx, st.fromY, st.fromScale);
+      const okB = needB ? drawPlane(st.toIdx, st.toY, st.toScale) : true;
 
       if (!okA || !okB) {
         if (showing) {

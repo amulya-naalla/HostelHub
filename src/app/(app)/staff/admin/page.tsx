@@ -40,13 +40,11 @@ interface AdminData {
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const ROOM_NO_RE = /^[A-Za-z0-9][A-Za-z0-9\-/ ]{0,19}$/;
-const PHONE_FORMAT_RE = /^\+?[0-9][0-9\s\-()]{8,19}$/;
+const ROOM_NO_RE = /^\d{1,10}$/;
+const PHONE_10_RE = /^\d{10}$/;
 
 function isValidPhone(val: string): boolean {
-  if (!PHONE_FORMAT_RE.test(val)) return false;
-  const digits = val.replace(/\D/g, "");
-  return digits.length >= 10 && digits.length <= 15;
+  return PHONE_10_RE.test(val);
 }
 
 function parseIntInRange(raw: string, min: number, max: number): number | null {
@@ -210,17 +208,17 @@ export default function AdminPage() {
     if (nu.role === "STUDENT" && !room) {
       errs.roomNo = "Room number is required for students.";
     } else if (room && !ROOM_NO_RE.test(room)) {
-      errs.roomNo = "Enter a valid room number (letters, numbers, -, /).";
+      errs.roomNo = "Room number must contain digits only.";
     }
 
     if (nu.role === "STUDENT" && !parentMobile) {
       errs.parentMobile = "Parent mobile number is required for students.";
     } else if (parentMobile && !isValidPhone(parentMobile)) {
-      errs.parentMobile = "Enter a valid parent mobile number (10-15 digits).";
+      errs.parentMobile = "Enter a valid 10-digit parent mobile number.";
     }
 
     if (phone && !isValidPhone(phone)) {
-      errs.phone = "Enter a valid phone number (10-15 digits).";
+      errs.phone = "Enter a valid 10-digit phone number.";
     }
 
     setNuErrors(errs);
@@ -649,10 +647,13 @@ export default function AdminPage() {
               </select>
               <div className="space-y-1">
                 <Input
-                  placeholder={nu.role === "STUDENT" ? "Room no (required)" : "Room no (optional)"}
+                  inputMode="numeric"
+                  maxLength={10}
+                  placeholder={nu.role === "STUDENT" ? "Room no (digits, required)" : "Room no (digits, optional)"}
                   value={nu.roomNo}
                   onChange={(e) => {
-                    setNu((p) => ({ ...p, roomNo: e.target.value }));
+                    const digits = e.target.value.replace(/\D/g, "").slice(0, 10);
+                    setNu((p) => ({ ...p, roomNo: digits }));
                     if (nuErrors.roomNo) setNuErrors((p) => ({ ...p, roomNo: undefined }));
                   }}
                   aria-invalid={Boolean(nuErrors.roomNo)}
@@ -663,11 +664,14 @@ export default function AdminPage() {
               <Input placeholder="Roll no" value={nu.rollNo} onChange={(e) => setNu((p) => ({ ...p, rollNo: e.target.value }))} className="h-8 text-xs" />
               <div className="space-y-1">
                 <Input
-                  placeholder={nu.role === "STUDENT" ? "Parent mobile (10-15 digits)" : "Parent mobile (optional)"}
+                  inputMode="numeric"
+                  maxLength={10}
+                  placeholder={nu.role === "STUDENT" ? "Parent mobile (10 digits)" : "Parent mobile (10 digits, optional)"}
                   type="tel"
                   value={nu.parentMobile}
                   onChange={(e) => {
-                    setNu((p) => ({ ...p, parentMobile: e.target.value }));
+                    const digits = e.target.value.replace(/\D/g, "").slice(0, 10);
+                    setNu((p) => ({ ...p, parentMobile: digits }));
                     if (nuErrors.parentMobile) setNuErrors((p) => ({ ...p, parentMobile: undefined }));
                   }}
                   aria-invalid={Boolean(nuErrors.parentMobile)}
@@ -677,11 +681,14 @@ export default function AdminPage() {
               </div>
               <div className="space-y-1">
                 <Input
-                  placeholder="Phone (10-15 digits, optional)"
+                  inputMode="numeric"
+                  maxLength={10}
+                  placeholder="Phone (10 digits, optional)"
                   type="tel"
                   value={nu.phone ?? ""}
                   onChange={(e) => {
-                    setNu((p) => ({ ...p, phone: e.target.value }));
+                    const digits = e.target.value.replace(/\D/g, "").slice(0, 10);
+                    setNu((p) => ({ ...p, phone: digits }));
                     if (nuErrors.phone) setNuErrors((p) => ({ ...p, phone: undefined }));
                   }}
                   aria-invalid={Boolean(nuErrors.phone)}

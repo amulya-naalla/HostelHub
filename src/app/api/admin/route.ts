@@ -116,13 +116,11 @@ export async function GET() {
   }
 }
 
-const ROOM_NO_RE = /^[A-Za-z0-9][A-Za-z0-9\-/ ]{0,19}$/;
-const PHONE_FORMAT_RE = /^\+?[0-9][0-9\s\-()]{8,19}$/;
+const ROOM_NO_RE = /^\d{1,10}$/;
+const PHONE_10_RE = /^\d{10}$/;
 
 function isValidPhone(val: string): boolean {
-  if (!PHONE_FORMAT_RE.test(val)) return false;
-  const digits = val.replace(/\D/g, "");
-  return digits.length >= 10 && digits.length <= 15;
+  return PHONE_10_RE.test(val);
 }
 
 const createUserSchema = z
@@ -154,7 +152,7 @@ const createUserSchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["roomNo"],
-        message: "Enter a valid room number (letters, numbers, -, /)",
+        message: "Room number must contain digits only",
       });
     }
 
@@ -168,7 +166,7 @@ const createUserSchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["parentMobile"],
-        message: "Enter a valid parent mobile number (10-15 digits)",
+        message: "Enter a valid 10-digit parent mobile number",
       });
     }
 
@@ -176,7 +174,7 @@ const createUserSchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["phone"],
-        message: "Enter a valid phone number (10-15 digits)",
+        message: "Enter a valid 10-digit phone number",
       });
     }
   });

@@ -143,8 +143,8 @@ export function LandingPage() {
   const stageRef = useRef<StageState>({
     fromIdx: 0,
     toIdx: 0,
-    fromX: 0,
-    toX: 1.05,
+    fromY: 0,
+    toY: -1.05,
     fromScale: 1.05,
     toScale: 1.05,
     scroll: 0.35,
@@ -313,14 +313,14 @@ export function LandingPage() {
       metricsRef.current = { trackTop, stepPx, overviewTop };
     };
 
-    const setFallbackLayer = (idx: number, xPct: number, scale: number, opacity: number) => {
+    const setFallbackLayer = (idx: number, yPct: number, scale: number, opacity: number) => {
       const layer = bgLayerRefs.current[idx];
       if (!layer) return;
       layer.style.opacity = opacity.toFixed(3);
-      layer.style.transform = `translate3d(${xPct.toFixed(2)}%, 0, 0) scale(${scale.toFixed(4)})`;
+      layer.style.transform = `translate3d(0, ${yPct.toFixed(2)}%, 0) scale(${scale.toFixed(4)})`;
     };
 
-    const setPanelState = (idx: number, opacity: number, xPx: number, cardY: number) => {
+    const setPanelState = (idx: number, opacity: number, yPx: number, cardY: number) => {
       const panel = scenePanelRefs.current[idx];
       if (panel) {
         const visible = opacity > 0.01;
@@ -329,7 +329,7 @@ export function LandingPage() {
         panel.style.pointerEvents = opacity > 0.5 ? "auto" : "none";
         panel.style.transform = reducedMotion
           ? "none"
-          : `translate3d(${xPx.toFixed(1)}px, 0, 0)`;
+          : `translate3d(0, ${yPx.toFixed(1)}px, 0)`;
       }
       const card = cardRefs.current[idx];
       if (card) {
@@ -394,8 +394,8 @@ export function LandingPage() {
 
         stageRef.current.fromIdx = baseIdx;
         stageRef.current.toIdx = baseIdx;
-        stageRef.current.fromX = 0;
-        stageRef.current.toX = 1.05;
+        stageRef.current.fromY = 0;
+        stageRef.current.toY = -1.05;
         stageRef.current.fromScale = holdScale;
         stageRef.current.toScale = 1.05;
         stageRef.current.scroll = 0.25 + 0.5 * holdP;
@@ -427,8 +427,8 @@ export function LandingPage() {
 
         stageRef.current.fromIdx = nextIdx;
         stageRef.current.toIdx = nextIdx;
-        stageRef.current.fromX = 0;
-        stageRef.current.toX = 1.05;
+        stageRef.current.fromY = 0;
+        stageRef.current.toY = -1.05;
         stageRef.current.fromScale = holdScale;
         stageRef.current.toScale = 1.05;
         stageRef.current.scroll = 0.25;
@@ -462,8 +462,10 @@ export function LandingPage() {
 
         stageRef.current.fromIdx = from;
         stageRef.current.toIdx = to;
-        stageRef.current.fromX = reducedMotion ? 0 : -se;
-        stageRef.current.toX = reducedMotion ? 0 : 1 - se;
+        // Vertical slide matching scroll direction: outgoing moves UP (+se in WebGL Y),
+        // incoming rises UP from bottom (-(1 - se) in WebGL Y).
+        stageRef.current.fromY = reducedMotion ? 0 : se;
+        stageRef.current.toY = reducedMotion ? 0 : se - 1;
         stageRef.current.fromScale = outScale;
         stageRef.current.toScale = inScale;
         stageRef.current.scroll = 0.5;
@@ -487,9 +489,9 @@ export function LandingPage() {
           }
 
           if (k === from) {
-            setPanelState(k, 1 - outT, lerp(0, -40, outT), lerp(-8, -16, outT));
+            setPanelState(k, 1 - outT, lerp(0, -48, outT), lerp(-8, -18, outT));
           } else if (k === to) {
-            setPanelState(k, inT, lerp(40, 0, inT), lerp(16, 8, inT));
+            setPanelState(k, inT, lerp(48, 0, inT), lerp(18, 8, inT));
           } else {
             setPanelState(k, 0, 0, 0);
           }
