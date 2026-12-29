@@ -1,8 +1,8 @@
 # HostelHub PostgreSQL Schema Guide
 
-Verified against PostgreSQL 17 (both local `hostelhub` and Supabase `HostelHub` / `msozkgsvppfkcjqigsqd`, `public` schema):
+Verified against PostgreSQL 17 (plain local/self-hosted `hostelhub` database, `public` schema):
 
-- **37** tables (**37 / 37** with RLS enabled on Supabase, `anon` / `authenticated` revoked)
+- **37** tables (**37 / 37** with RLS enabled where configured)
 - **70** foreign key constraints (all covered by B-tree indexes)
 - **17** unique constraints
 - **29** explicit `CHECK` constraints

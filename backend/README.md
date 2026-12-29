@@ -2,19 +2,18 @@
 
 ## Setup Steps
 
-### Option A: Shared Cloud Database (Supabase — Already Deployed)
+### Option A: Cloud PostgreSQL (Neon / Managed Postgres)
 
-Project: **HostelHub** (`msozkgsvppfkcjqigsqd`, PostgreSQL 17.12, RLS locked down on all 37 tables, all 70 foreign keys indexed).
-
-1. Copy `.env.example` → `.env` inside `backend/`.
-2. In **Supabase Dashboard → Connect**, copy the **Session Pooler** URI and set `DATABASE_URL` in `backend\.env` (SSL is enabled automatically for non-localhost URLs).
-3. Install dependencies and start the server:
+1. Provision a plain PostgreSQL 14+ database (e.g., **Neon**, Railway, or self-hosted Postgres).
+2. Copy `.env.example` → `.env` inside `backend/`.
+3. Set `DATABASE_URL` in `backend\.env` to your PostgreSQL URI (SSL is enabled automatically for non-localhost URLs).
+4. Install dependencies, initialize the schema, and start the server:
    ```powershell
    cd backend
    npm install
+   npm run db:init
    npm run dev
    ```
-4. *(Optional)* In Supabase **Organization → Team → Invite**, add teammates who need dashboard access.
 
 ### Option B: Local PostgreSQL & pgAdmin 4
 

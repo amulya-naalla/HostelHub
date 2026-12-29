@@ -35,7 +35,7 @@ export async function reserve(
       UPDATE "Slot"
       SET "bookedCount" = "bookedCount" + 1
       WHERE "id" = ${slotId}
-        AND "blocked" = 0
+        AND "blocked" = false
         AND "bookedCount" < "capacity"
     `;
 
@@ -58,7 +58,11 @@ export async function reserve(
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code;
       const message = String((err as { message?: string })?.message ?? "");
-      if (code === "P2002" || message.includes("UNIQUE constraint failed")) {
+      if (
+        code === "P2002" ||
+        message.includes("UNIQUE constraint failed") ||
+        message.includes("duplicate key value")
+      ) {
         throw new AppError(
           409,
           "You already have a booking for this time or period",

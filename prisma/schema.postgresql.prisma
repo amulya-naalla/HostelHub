@@ -81,6 +81,7 @@ model User {
   trustedContacts    TrustedContact[]
   broadcasts         Broadcast[]
   broadcastAcks      BroadcastAck[]
+  passwordResets     PasswordReset[]
 }
 
 model Session {
@@ -92,6 +93,19 @@ model Session {
   createdAt DateTime @default(now())
 
   @@index([userId])
+}
+
+model PasswordReset {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash  String
+  expiresAt DateTime
+  attempts  Int       @default(0)
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, usedAt])
 }
 
 model StatusEvent {
@@ -582,6 +596,7 @@ model BroadcastAck {
   broadcast   Broadcast @relation(fields: [broadcastId], references: [id], onDelete: Cascade)
   userId      String
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  response    String    @default("SAFE") // SAFE | NEED_HELP
   ackedAt     DateTime  @default(now())
 
   @@unique([broadcastId, userId])
