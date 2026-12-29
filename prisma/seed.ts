@@ -149,6 +149,33 @@ export async function runSeed(client: PrismaClient = prisma) {
     },
   });
 
+  // Ensure every hostel has at least one active warden account
+  for (let i = 0; i < hostels.length; i++) {
+    const h = hostels[i];
+    if (h.id === kalam.id || h.id === gargi.id) continue;
+    const existingWarden = await client.user.findFirst({
+      where: { role: "WARDEN", hostelId: h.id, isActive: true },
+      select: { id: true },
+    });
+    if (existingWarden) continue;
+    const slug = h.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+    await client.user.upsert({
+      where: { email: `warden.${slug}@iith.local` },
+      update: { hostelId: h.id, role: "WARDEN", isActive: true },
+      create: {
+        role: "WARDEN",
+        name: `Warden (${h.name})`,
+        email: `warden.${slug}@iith.local`,
+        passwordHash,
+        hostelId: h.id,
+        phone: `+91-90000-${String(10100 + i).slice(-5)}`,
+      },
+    });
+  }
+
   await client.user.upsert({
     where: { email: "security@iith.local" },
     update: {},
@@ -364,6 +391,14 @@ export async function runSeed(client: PrismaClient = prisma) {
         create: { facilityId: facility.id, name: unitName },
       });
 
+      // One persistent check-in code per court/unit across all time slots
+      const existingCodeRow = await client.slot.findFirst({
+        where: { kind: "SPORT", resourceId: unit.id, checkInCode: { not: null } },
+        select: { checkInCode: true },
+        orderBy: { startsAt: "asc" },
+      });
+      const unitCode = existingCodeRow?.checkInCode ?? generateShortCode(6);
+
       // Seed 1-hour slots for today + next 3 days (6 AM - 10 AM & 4 PM - 9 PM IST)
       const hours = [6, 7, 8, 9, 16, 17, 18, 19, 20];
       for (let d = 0; d <= 3; d++) {
@@ -385,7 +420,7 @@ export async function runSeed(client: PrismaClient = prisma) {
                 endsAt,
                 capacity: spec.capacity,
                 bookedCount: 0,
-                checkInCode: generateShortCode(6),
+                checkInCode: unitCode,
               },
             });
           }

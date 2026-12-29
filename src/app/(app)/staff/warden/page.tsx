@@ -20,11 +20,23 @@ export default function WardenPage() {
     { id: string; studentName: string; destination: string; reason: string; outAt: string; status: string; late: boolean }[]
   >([]);
   const [broadcasts, setBroadcasts] = useState<
-    { id: string; title: string; message: string; ackCount: number; totalStudents?: number; nonResponders?: { id: string; name: string; hostelName: string | null }[] }[]
+    {
+      id: string;
+      title: string;
+      message: string;
+      active: boolean;
+      ackCount: number;
+      totalStudents?: number;
+      safeList?: { id: string; name: string }[];
+      needHelpList?: { id: string; name: string }[];
+      nonResponders?: { id: string; name: string; hostelName: string | null }[];
+    }[]
   >([]);
   const [bTitle, setBTitle] = useState("");
   const [bMsg, setBMsg] = useState("");
   const [bConfirm, setBConfirm] = useState(false);
+  const [bError, setBError] = useState<string | null>(null);
+  const [stoppingId, setStoppingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -50,35 +62,90 @@ export default function WardenPage() {
   }, []);
 
   const sosAction = async (id: string, toStatus: "ACKNOWLEDGED" | "RESOLVED") => {
-    await fetch(`/api/sos/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ toStatus, note: toStatus === "RESOLVED" ? "Handled by warden" : "On the way" }),
-    });
-    load();
+    setError(null);
+    try {
+      const res = await fetch(`/api/sos/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ toStatus, note: toStatus === "RESOLVED" ? "Handled by warden" : "On the way" }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(d.error || "Could not update SOS alert.");
+        return;
+      }
+      load();
+    } catch {
+      setError("Could not reach the server. Please try again.");
+    }
   };
 
   const sendBroadcast = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setBError(null);
     setNotice(null);
-    const res = await fetch("/api/broadcasts", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        title: bTitle,
-        message: bMsg,
-        severity: "EMERGENCY",
-        confirmed: bConfirm,
-      }),
-    });
-    const d = await res.json();
-    if (!res.ok) return setError(d.error);
-    setBTitle("");
-    setBMsg("");
-    setBConfirm(false);
-    setNotice("Emergency broadcast sent to all users.");
-    load();
+    if (bTitle.trim().length < 2) {
+      setBError("Broadcast title is required.");
+      return;
+    }
+    if (bMsg.trim().length < 5) {
+      setBError("Emergency message must be at least 5 characters.");
+      return;
+    }
+    if (!bConfirm) {
+      setBError("Check the confirmation box before sending an emergency broadcast.");
+      return;
+    }
+    try {
+      const res = await fetch("/api/broadcasts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: bTitle,
+          message: bMsg,
+          severity: "EMERGENCY",
+          confirmed: bConfirm,
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setBError(d.error || "Could not send broadcast.");
+        return setError(d.error || "Could not send broadcast.");
+      }
+      setBTitle("");
+      setBMsg("");
+      setBConfirm(false);
+      setNotice("Emergency broadcast sent to all users.");
+      load();
+    } catch {
+      setBError("Could not reach the server. Please try again.");
+    }
+  };
+
+  const stopBroadcast = async (id: string, title: string) => {
+    setError(null);
+    setBError(null);
+    setNotice(null);
+    setStoppingId(id);
+    try {
+      const res = await fetch("/api/broadcasts", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, active: false }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setBError(d.error || "Could not stop broadcast.");
+        return;
+      }
+      setNotice(`Emergency broadcast "${title}" stopped.`);
+      load();
+    } catch {
+      setBError("Could not reach the server. Please try again.");
+    } finally {
+      setStoppingId(null);
+    }
   };
 
   if (loading) return <LoadingState />;
@@ -154,10 +221,10 @@ export default function WardenPage() {
         <CardHeader className="pb-2">
           <div className="flex items-center justify-between">
             <CardTitle className="flex items-center gap-2 text-base">
-              <FileText className="h-4 w-4 text-primary" />
+              <FileText className="h-4 w-4 text-amber-text" />
               Outpasses Awaiting Approval ({outpasses.length})
             </CardTitle>
-            <Link href="/outpass" className="text-xs text-primary hover:underline">All outpasses</Link>
+            <Link href="/outpass" className="text-xs text-amber-text hover:underline">All outpasses</Link>
           </div>
         </CardHeader>
         <CardContent className="space-y-2">
@@ -187,31 +254,62 @@ export default function WardenPage() {
           <CardDescription>Displays a full-width banner to every user with &quot;I&apos;m safe&quot; tracking.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          <form onSubmit={sendBroadcast} className="space-y-2">
+          <form noValidate onSubmit={sendBroadcast} className="space-y-2">
+            {bError && <ErrorBanner message={bError} />}
             <Input required placeholder="Broadcast title" value={bTitle} onChange={(e) => setBTitle(e.target.value)} />
             <Textarea required placeholder="Emergency message & instructions..." value={bMsg} onChange={(e) => setBMsg(e.target.value)} className="min-h-[64px]" />
             <label className="flex items-center gap-2 text-xs">
               <input type="checkbox" checked={bConfirm} onChange={(e) => setBConfirm(e.target.checked)} className="h-4 w-4" />
               I confirm this should broadcast to all campus users immediately.
             </label>
-            <Button type="submit" variant="destructive" size="sm" disabled={!bConfirm}>
+            <Button type="submit" variant="destructive" size="sm">
               Send Emergency Broadcast
             </Button>
           </form>
 
           {broadcasts.length > 0 && (
-            <div className="space-y-2 pt-2 border-t">
-              {broadcasts.slice(0, 3).map((b) => (
-                <div key={b.id} className="rounded-lg bg-muted/60 p-2.5 text-xs space-y-1">
-                  <div className="flex items-center justify-between">
-                    <strong>{b.title}</strong>
-                    <Badge variant="outline">
-                      <Users className="mr-1 h-3 w-3" /> {b.ackCount}/{b.totalStudents ?? "?"} safe
-                    </Badge>
+            <div className="space-y-2 border-t pt-2">
+              {broadcasts.slice(0, 5).map((b) => (
+                <div key={b.id} className="space-y-1.5 rounded-lg bg-muted/60 p-2.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <strong>{b.title}</strong>
+                      <Badge variant={b.active ? "danger" : "outline"}>
+                        {b.active ? "Active" : "Stopped"}
+                      </Badge>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Badge variant="outline">
+                        <Users className="mr-1 h-3 w-3" /> {b.ackCount}/{b.totalStudents ?? "?"} replied
+                      </Badge>
+                      {b.active && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={stoppingId === b.id}
+                          onClick={() => stopBroadcast(b.id, b.title)}
+                          className="h-7 px-2 text-xs"
+                        >
+                          {stoppingId === b.id ? "Stopping…" : "Stop broadcast"}
+                        </Button>
+                      )}
+                    </div>
                   </div>
+                  {b.needHelpList && b.needHelpList.length > 0 && (
+                    <p className="text-[11px] font-semibold text-red-600 dark:text-red-400">
+                      Needs help: {b.needHelpList.map((n) => n.name).join(", ")}
+                    </p>
+                  )}
+                  {b.safeList && b.safeList.length > 0 && (
+                    <p className="text-[11px] text-muted-foreground">
+                      Safe: {b.safeList.slice(0, 8).map((n) => n.name).join(", ")}
+                      {b.safeList.length > 8 ? ` +${b.safeList.length - 8} more` : ""}
+                    </p>
+                  )}
                   {b.nonResponders && b.nonResponders.length > 0 && (
                     <p className="text-[11px] text-muted-foreground">
-                      Not responded yet: {b.nonResponders.slice(0, 6).map((n) => n.name).join(", ")}
+                      No reply: {b.nonResponders.slice(0, 6).map((n) => n.name).join(", ")}
                       {b.nonResponders.length > 6 ? ` +${b.nonResponders.length - 6} more` : ""}
                     </p>
                   )}

@@ -9,6 +9,9 @@ export async function POST(
 ) {
   try {
     const user = await requireApiUser();
+    if (user.role !== "STUDENT") {
+      throw new AppError(403, "Only students can upvote complaints");
+    }
     const { id } = await context.params;
 
     const complaint = await prisma.complaint.findUnique({ where: { id } });

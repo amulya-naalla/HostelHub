@@ -16,6 +16,7 @@ interface ScanResult {
     studentName: string;
     rollNo: string | null;
     roomNo: string | null;
+    photoUrl: string | null;
     hostelName: string;
     destination: string;
     reason: string;
@@ -114,12 +115,26 @@ export default function SecurityScanPage() {
           {result && (
             <div className="rounded-xl border bg-muted/40 p-4 space-y-3 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <p className="text-base font-bold">{result.outpass.studentName}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {result.outpass.rollNo} · {result.outpass.hostelName}{" "}
-                    {result.outpass.roomNo ? `Room ${result.outpass.roomNo}` : ""}
-                  </p>
+                <div className="flex items-center gap-3">
+                  {result.outpass.photoUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={result.outpass.photoUrl}
+                      alt={`${result.outpass.studentName} photo`}
+                      className="h-14 w-14 rounded-full border border-border object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-14 w-14 items-center justify-center rounded-full border border-border bg-muted text-lg font-bold text-muted-foreground">
+                      {result.outpass.studentName.charAt(0)}
+                    </div>
+                  )}
+                  <div>
+                    <p className="text-base font-bold">{result.outpass.studentName}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {result.outpass.rollNo} · {result.outpass.hostelName}{" "}
+                      {result.outpass.roomNo ? `Room ${result.outpass.roomNo}` : ""}
+                    </p>
+                  </div>
                 </div>
                 <StatusBadge status={result.outpass.status} />
               </div>

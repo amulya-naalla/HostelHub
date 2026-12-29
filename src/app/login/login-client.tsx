@@ -3,22 +3,23 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ShieldCheck, Smartphone, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ErrorBanner } from "@/components/ui/states";
 import { ThemeToggle } from "@/components/theme-toggle";
 
-const DEMO_ACCOUNTS = [
-  { label: "Student (Kalam)", email: "student@iith.local", badge: "Student" },
-  { label: "Warden (Kalam)", email: "warden@iith.local", badge: "Warden" },
-  { label: "Security Gate", email: "security@iith.local", badge: "Security" },
-  { label: "Mess Manager", email: "mess@iith.local", badge: "Mess" },
-  { label: "Laundry Staff", email: "laundry@iith.local", badge: "Laundry" },
-  { label: "Maintenance", email: "maintenance@iith.local", badge: "Maint." },
-  { label: "Admin (HCU)", email: "admin@iith.local", badge: "Admin" },
+const PRIMARY_DEMO_ACCOUNTS = [
+  { label: "Student, Kalam hostel", email: "student@iith.local" },
+  { label: "Warden, Kalam hostel", email: "warden@iith.local" },
+  { label: "Security gate", email: "security@iith.local" },
+  { label: "Mess manager", email: "mess@iith.local" },
+];
+
+const SECONDARY_DEMO_ACCOUNTS = [
+  { label: "Laundry", email: "laundry@iith.local" },
+  { label: "Maintenance", email: "maintenance@iith.local" },
+  { label: "Admin", email: "admin@iith.local" },
 ];
 
 export function LoginClient({ demoMode }: { demoMode: boolean }) {
@@ -29,132 +30,186 @@ export function LoginClient({ demoMode }: { demoMode: boolean }) {
   const [error, setError] = useState<string | null>(null);
 
   const submitLogin = async (loginEmail: string, loginPassword: string) => {
-    setLoading(true);
     setError(null);
+    const trimmedEmail = loginEmail.trim();
+    if (!trimmedEmail) {
+      setError("Please enter your email address.");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setError("Please enter a valid email address.");
+      return;
+    }
+    if (!loginPassword) {
+      setError("Please enter your password.");
+      return;
+    }
+
+    setLoading(true);
     try {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: loginEmail, password: loginPassword }),
+        body: JSON.stringify({ email: trimmedEmail, password: loginPassword }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data.error || "Sign in failed");
+        setError(data.error || "Sign in failed. Check your email and password.");
         return;
       }
       router.push(data.user.redirectTo || "/dashboard");
       router.refresh();
     } catch {
-      setError("Could not reach server. Please try again.");
+      setError("Could not reach the server. Please try again.");
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-background px-4 py-8">
-      <div className="absolute right-4 top-4">
-        <ThemeToggle />
-      </div>
-
-      <div className="w-full max-w-md space-y-5">
-        <div className="text-center">
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary text-xl font-bold text-primary-foreground shadow">
-            H
-          </div>
-          <h1 className="text-2xl font-bold tracking-tight">HostelHub</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            One portal for hostel &amp; mess life at IIT Hyderabad
+    <div className="flex min-h-screen flex-col bg-background text-foreground lg:flex-row">
+      {/* Left: Dusk hostel image (~57% on desktop, short banner on phone) */}
+      <div className="relative h-56 w-full shrink-0 overflow-hidden sm:h-64 lg:h-auto lg:min-h-screen lg:w-[57%]">
+        <img
+          src="/landing/hero.webp"
+          alt="IIT Hyderabad hostel block at dusk with lit windows"
+          className="h-full w-full origin-[54%_47%] scale-[1.65] object-cover object-center lg:scale-[2.1]"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-t from-background via-background/70 to-transparent"
+        />
+        <div className="absolute inset-x-0 bottom-0 p-5 sm:p-8 lg:p-12">
+          <p className="max-w-xl font-display text-3xl font-bold leading-[1.12] tracking-[-0.02em] text-foreground sm:text-4xl sm:leading-[1.1] lg:text-[56px] lg:leading-[1.06]">
+            Your room&apos;s up there somewhere.
           </p>
         </div>
+      </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Sign in</CardTitle>
-            <CardDescription>
-              No open sign-up. Accounts are provisioned from the institute roster.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {error && <ErrorBanner message={error} />}
-            <form
-              className="space-y-3"
-              onSubmit={(e) => {
-                e.preventDefault();
-                submitLogin(email, password);
-              }}
+      {/* Right: Sign-in form column (~43% on desktop) */}
+      <main className="flex flex-1 flex-col justify-center px-4 py-8 sm:px-8 lg:w-[43%] lg:px-12 lg:py-12">
+        <div className="mx-auto w-full max-w-md space-y-6">
+          {/* Top wordmark + theme toggle */}
+          <div className="flex items-center justify-between gap-4">
+            <Link
+              href="/"
+              className="font-display text-[22px] font-bold leading-none tracking-[-0.02em] text-foreground focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-amber"
             >
-              <div className="space-y-1.5">
-                <Label htmlFor="email">Email</Label>
-                <Input
-                  id="email"
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="student@iith.local"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="password">Password</Label>
-                <Input
-                  id="password"
-                  type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your password"
-                />
-              </div>
-              <Button type="submit" className="w-full" disabled={loading}>
-                {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-                Sign in
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
+              HostelHub
+            </Link>
+            <ThemeToggle />
+          </div>
 
-        {demoMode && (
-          <Card className="border-primary/25 bg-primary/5">
-            <CardHeader className="pb-2">
-              <div className="flex items-center justify-between">
-                <CardTitle className="flex items-center gap-1.5 text-sm">
-                  <ShieldCheck className="h-4 w-4 text-primary" />
-                  One-Click Demo Logins
-                </CardTitle>
+          <div className="space-y-1.5">
+            <h1 className="font-display text-4xl font-bold leading-[1.05] tracking-[-0.02em] text-foreground">
+              Sign in
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              Accounts come from the hostel roster. There&apos;s no sign-up.
+            </p>
+          </div>
+
+          {error && <ErrorBanner message={error} />}
+
+          <form
+            noValidate
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              submitLogin(email, password);
+            }}
+          >
+            <div className="space-y-1.5">
+              <Label htmlFor="email">Email</Label>
+              <Input
+                id="email"
+                type="email"
+                autoComplete="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@iith.local"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="password">Password</Label>
                 <Link
-                  href="/demo/sms"
-                  className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                  href="/forgot-password"
+                  className="text-sm font-medium text-amber-text hover:underline focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-amber"
                 >
-                  <Smartphone className="h-3.5 w-3.5" />
-                  Parent SMS
+                  Forgot password?
                 </Link>
               </div>
-              <CardDescription>
-                Seeded fictional accounts (password: <code>Password@123</code>)
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="grid grid-cols-2 gap-2 pt-2">
-              {DEMO_ACCOUNTS.map((acc) => (
-                <button
-                  key={acc.email}
-                  type="button"
-                  disabled={loading}
-                  onClick={() => submitLogin(acc.email, "Password@123")}
-                  className="flex flex-col items-start rounded-lg border bg-card px-3 py-2 text-left text-xs transition hover:border-primary/60 hover:bg-accent disabled:opacity-60"
-                >
-                  <span className="font-semibold">{acc.label}</span>
-                  <span className="text-[10px] text-muted-foreground">{acc.email}</span>
-                </button>
-              ))}
-            </CardContent>
-          </Card>
-        )}
+              <Input
+                id="password"
+                type="password"
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Your password"
+              />
+            </div>
 
-        <p className="text-center text-[11px] text-muted-foreground">
-          Demo data only · No payments or fees · Times shown in IST
-        </p>
-      </div>
+            <Button type="submit" className="w-full" disabled={loading}>
+              {loading ? "Signing in…" : "Sign in"}
+            </Button>
+          </form>
+
+          {demoMode && (
+            <section className="space-y-3 border-t border-border pt-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-sans text-sm font-semibold text-foreground">
+                  Try a demo account
+                </h2>
+                <a
+                  href="/demo/sms"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-sm font-medium text-amber-text hover:underline focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-amber"
+                >
+                  Parent&apos;s phone simulator
+                </a>
+              </div>
+
+              <div className="divide-y divide-border border-y border-border">
+                {PRIMARY_DEMO_ACCOUNTS.map((acc) => (
+                  <button
+                    key={acc.email}
+                    type="button"
+                    disabled={loading}
+                    onClick={() => submitLogin(acc.email, "Password@123")}
+                    className="flex min-h-[48px] w-full items-center justify-between gap-3 px-1 py-2.5 text-left text-sm transition-colors hover:bg-panel focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-[-3px] focus-visible:outline-amber disabled:opacity-50"
+                  >
+                    <span className="font-medium text-foreground">{acc.label}</span>
+                    <span className="shrink-0 font-semibold text-amber-text">Enter</span>
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                {SECONDARY_DEMO_ACCOUNTS.map((acc) => (
+                  <button
+                    key={acc.email}
+                    type="button"
+                    disabled={loading}
+                    onClick={() => submitLogin(acc.email, "Password@123")}
+                    className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-border-strong bg-transparent px-4 text-sm font-semibold text-foreground transition-colors hover:bg-raised focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-amber disabled:opacity-50"
+                  >
+                    {acc.label}
+                  </button>
+                ))}
+              </div>
+
+              <p className="text-xs text-muted-foreground">
+                Demo data only. Password for seeded accounts: <code className="font-mono text-foreground">Password@123</code>. Times shown in IST.
+              </p>
+            </section>
+          )}
+        </div>
+      </main>
     </div>
   );
 }

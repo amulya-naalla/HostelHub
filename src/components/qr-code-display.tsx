@@ -5,7 +5,7 @@ import QRCode from "qrcode";
 
 export function QrCodeDisplay({
   value,
-  size = 220,
+  size = 240,
   label,
 }: {
   value: string;
@@ -27,25 +27,25 @@ export function QrCodeDisplay({
   }, [value, size]);
 
   return (
-    <div className="flex flex-col items-center gap-2 rounded-xl border bg-white p-4 text-slate-900">
+    <div className="flex flex-col items-center gap-3 rounded-xl border border-border-strong bg-white p-5 text-neutral-900">
       {dataUrl ? (
         <img
           src={dataUrl}
           alt={label || "Pass QR code"}
           width={size}
           height={size}
-          className="rounded-lg"
+          className="rounded-md"
         />
       ) : (
         <div
           style={{ width: size, height: size }}
-          className="flex items-center justify-center rounded-lg bg-slate-100 text-xs text-slate-500"
+          className="flex items-center justify-center rounded-md bg-neutral-100 text-sm text-neutral-600"
         >
-          Generating QR...
+          Generating QR…
         </div>
       )}
-      {label && <p className="text-xs font-medium text-slate-600">{label}</p>}
-      <p className="select-all break-all rounded bg-slate-100 px-2 py-1 font-mono text-[11px] text-slate-700">
+      {label && <p className="text-sm font-semibold text-neutral-800">{label}</p>}
+      <p className="select-all break-all rounded-md border border-neutral-200 bg-neutral-100 px-3 py-1.5 font-mono text-sm text-neutral-900">
         {value}
       </p>
     </div>

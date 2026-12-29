@@ -4,17 +4,20 @@ HostelHub replaces scattered campus group chats, Google Forms, and separate emai
 
 > **Zero payments, prices, wallets, or fees.** All seeded personal data, phone numbers, hostel-cluster mappings, and capacities (except Squash: 4 courts) are fictional placeholders editable by Admin.
 
-## Quick Start (Local)
+## Quick Start (Local with Docker PostgreSQL)
 
 ```bash
 npm install
 cp .env.example .env
+docker compose up -d
 npm run db:push
 npm run db:seed
 npm run dev
 ```
 
 Open http://localhost:3000.
+
+*(Alternatively, point `DATABASE_URL` in `.env` directly to any plain PostgreSQL 14+ instance such as a local install or Neon.)*
 
 ## Demo Accounts (`DEMO_MODE=true`)
 
@@ -36,7 +39,8 @@ Simulated parent OTP SMS messages appear at **`/demo/sms`**.
 
 - **Framework:** Next.js 15 (App Router) + TypeScript
 - **Styling:** Tailwind CSS + shadcn-style UI components (`class-variance-authority`, `clsx`, `tailwind-merge`, `lucide-react`)
-- **Database:** Prisma ORM (SQLite `dev.db` for zero-setup local dev & testing; `prisma/schema.postgresql.prisma` for Supabase PostgreSQL production)
+- **Database:** Plain PostgreSQL via Prisma ORM (`docker-compose.yml` for local dev; Neon or any managed/self-hosted Postgres for deployment — no BaaS)
+- **File Storage:** Local `./uploads` for dev/VPS, or S3-compatible object storage (Cloudflare R2, AWS S3, MinIO) via `S3_*` env vars on serverless hosts like Vercel
 - **Auth:** Database-backed opaque sessions (`HttpOnly`, `SameSite=Lax` cookie) + `bcryptjs` hashed passwords + server-side role helper (`src/lib/auth.ts`)
 - **Validation:** Zod
 - **QR & Push:** `qrcode` (generator), `jsqr` (camera scanner with manual fallback), `web-push`
@@ -59,13 +63,21 @@ Test coverage includes:
 - Outpass QR exit/return single-use enforcement & blocking student self-approval
 - OTP expiry & 5-attempt lockout
 
-## Deploying to Vercel + Supabase
+## Deploying to Vercel + Neon PostgreSQL
 
-1. Swap `prisma/schema.prisma` with `prisma/schema.postgresql.prisma` and set `DATABASE_URL` to your Supabase PostgreSQL connection string.
-2. In `src/lib/engines/reserve.ts`, change `AND "blocked" = 0` to `AND "blocked" = false` for PostgreSQL boolean syntax.
-3. Configure env vars from `.env.example` (`DATABASE_URL`, `CRON_SECRET`, `DEMO_MODE`, `COOKIE_SECURE=true`, `QR_ENCRYPTION_SECRET`, optional `VAPID_*` and `SUPABASE_*` storage keys).
-4. Run `npx prisma db push && npm run db:seed`.
-5. Point an external cron service (e.g., cron-job.org) to `POST /api/cron/tick` with `Authorization: Bearer <CRON_SECRET>` every 5 minutes (Vercel Hobby cron runs daily as fallback via `vercel.json`).
+1. Create a plain PostgreSQL database on **Neon** (free tier, no credit card) and copy the pooled `DATABASE_URL` (with `?sslmode=require`).
+2. Configure environment variables in Vercel from `.env.example`:
+   - `DATABASE_URL` (Neon pooled connection string)
+   - `CRON_SECRET`, `QR_ENCRYPTION_SECRET`, `DEMO_MODE`, `COOKIE_SECURE=true`, `NEXT_PUBLIC_APP_URL`
+   - Optional `VAPID_*` keys for Web Push
+   - For persistent complaint photo uploads on Vercel's ephemeral filesystem, set `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, and `S3_REGION` (Cloudflare R2, AWS S3, or MinIO).
+3. Push the schema and seed once against Neon:
+   ```bash
+   DATABASE_URL="<neon-url>" npx prisma db push
+   DATABASE_URL="<neon-url>" npm run db:seed
+   ```
+4. Deploy on Vercel (`vercel.json` runs `/api/cron/tick` daily at `00:00 UTC` to fit the Vercel Hobby tier).
+5. For 5-minute scheduled checks, point an external scheduler (e.g., cron-job.org or GitHub Actions) to `POST https://<your-app>/api/cron/tick` with `Authorization: Bearer <CRON_SECRET>`.
 
 ## Known Limits
 

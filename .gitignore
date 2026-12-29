@@ -8,7 +8,7 @@ dist/
 *.db-journal
 *.db-wal
 *.db-shm
-uploads/
+/uploads/
 next-env.d.ts
 tsconfig.tsbuildinfo
 coverage/

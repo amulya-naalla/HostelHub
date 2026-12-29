@@ -46,6 +46,10 @@ export async function GET() {
         createdAt: a.createdAt,
         read: a.reads.some((r) => r.userId === user.id),
         readCount: isStaff ? a.reads.length : undefined,
+        canPin:
+          user.role === "ADMIN" ||
+          (user.role === "WARDEN" &&
+            (a.authorId === user.id || (user.hostelId !== null && a.hostelId === user.hostelId))),
       })),
       unreadCount: rows.filter((a) => !a.reads.some((r) => r.userId === user.id)).length,
     });
@@ -67,6 +71,11 @@ export async function POST(req: NextRequest) {
   try {
     const user = await requireApiRole(["WARDEN", "ADMIN"]);
     const body = createSchema.parse(await req.json());
+
+    // Warden may only post to their own hostel; admin may use any scope.
+    if (user.role === "WARDEN" && body.scope !== "HOSTEL") {
+      throw new AppError(403, "Wardens can only post hostel announcements for their own hostel");
+    }
 
     let hostelId = body.hostelId || null;
     if (body.scope === "HOSTEL") {

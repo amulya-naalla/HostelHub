@@ -92,44 +92,59 @@ export function SosHoldButton({
   };
 
   return (
-    <div className="rounded-xl border border-red-500/30 bg-red-500/5 p-3">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+    <div className="space-y-2">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
         <button
           type="button"
           onPointerDown={startHold}
           onPointerUp={cancelHold}
           onPointerLeave={cancelHold}
           onPointerCancel={cancelHold}
+          onKeyDown={(e) => {
+            if ((e.key === " " || e.key === "Enter") && !e.repeat && !holding) {
+              e.preventDefault();
+              startHold();
+            }
+          }}
+          onKeyUp={(e) => {
+            if (e.key === " " || e.key === "Enter") cancelHold();
+          }}
           disabled={sending}
-          className="relative flex flex-1 select-none items-center justify-center gap-2 overflow-hidden rounded-lg bg-red-600 px-4 py-3 text-sm font-bold text-white shadow-sm active:scale-[0.99] disabled:opacity-70"
+          className="relative flex min-h-[64px] flex-1 select-none items-center justify-center gap-2 overflow-hidden rounded-lg bg-sos px-5 py-3 text-base font-bold text-white transition-opacity hover:opacity-95 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-amber disabled:opacity-65"
         >
           <span
-            className="absolute inset-y-0 left-0 bg-red-800/60 transition-[width] duration-75"
+            aria-hidden="true"
+            className="absolute inset-y-0 left-0 bg-black/30"
             style={{ width: `${progress}%` }}
           />
           <span className="relative z-10 flex items-center gap-2">
-            <ShieldAlert className="h-5 w-5" />
-            {sending
-              ? "Sending SOS..."
-              : holding
-              ? `Keep holding... ${Math.round(progress)}%`
-              : "Press & hold 2s for SOS"}
+            <ShieldAlert className="h-5 w-5 shrink-0" aria-hidden="true" />
+            <span>
+              {sending
+                ? "Sending SOS…"
+                : holding
+                ? `Keep holding… ${Math.round(progress)}%`
+                : "Hold 2 seconds for SOS"}
+            </span>
           </span>
         </button>
 
         <a
           href={`tel:${emergencyPhone}`}
-          className="inline-flex items-center justify-center gap-2 rounded-lg border border-red-500/40 bg-card px-4 py-3 text-sm font-semibold text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-950/40"
+          className="inline-flex min-h-[64px] shrink-0 items-center justify-center gap-2 rounded-lg border border-border-strong bg-panel px-5 text-base font-semibold text-foreground transition-colors hover:bg-raised focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-amber"
         >
-          <PhoneCall className="h-4 w-4" />
-          Call {emergencyPhone}
+          <PhoneCall className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Call {emergencyPhone}</span>
         </a>
       </div>
-      <p className="mt-2 text-[11px] text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         HostelHub does not replace calling emergency services ({emergencyPhone}).
       </p>
       {message && (
-        <p className="mt-1.5 text-xs font-medium text-red-700 dark:text-red-300">
+        <p
+          role="status"
+          className="rounded-lg border border-sos/45 bg-sos/10 px-3.5 py-2.5 text-sm font-medium text-foreground"
+        >
           {message}
         </p>
       )}

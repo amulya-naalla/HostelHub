@@ -2,15 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { Moon, Sun } from "lucide-react";
+import { cn } from "@/lib/utils";
 
-export function ThemeToggle() {
-  const [dark, setDark] = useState(false);
+export function ThemeToggle({ className }: { className?: string }) {
+  // Default to dark mode unless the user explicitly saved "light"
+  const [dark, setDark] = useState(true);
 
   useEffect(() => {
     const saved = localStorage.getItem("hh-theme");
-    const isDark =
-      saved === "dark" ||
-      (!saved && window.matchMedia?.("(prefers-color-scheme: dark)").matches);
+    const isDark = saved !== "light";
     setDark(isDark);
     document.documentElement.classList.toggle("dark", isDark);
   }, []);
@@ -22,14 +22,24 @@ export function ThemeToggle() {
     localStorage.setItem("hh-theme", next ? "dark" : "light");
   };
 
+  const label = dark ? "Switch to light mode" : "Switch to dark mode";
+
   return (
     <button
       type="button"
       onClick={toggle}
-      aria-label="Toggle theme"
-      className="flex h-9 w-9 items-center justify-center rounded-lg border bg-card text-foreground hover:bg-accent"
+      aria-label={label}
+      title={label}
+      className={cn(
+        "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border-strong bg-transparent text-foreground transition-colors hover:bg-raised focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-amber",
+        className
+      )}
     >
-      {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+      {dark ? (
+        <Sun className="h-[18px] w-[18px]" aria-hidden="true" />
+      ) : (
+        <Moon className="h-[18px] w-[18px]" aria-hidden="true" />
+      )}
     </button>
   );
 }

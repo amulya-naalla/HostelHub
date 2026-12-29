@@ -14,6 +14,9 @@ export async function POST(
 ) {
   try {
     const user = await requireApiUser();
+    if (user.role !== "STUDENT") {
+      throw new AppError(403, "Only students can report forum messages");
+    }
     const { id } = await context.params;
     const body = reportSchema.parse(await req.json().catch(() => ({})));
 
@@ -66,15 +69,12 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const mod = await requireApiRole(["WARDEN", "ADMIN"]);
+    const mod = await requireApiRole(["ADMIN"]);
     const { id } = await context.params;
     const body = modSchema.parse(await req.json());
 
     const msg = await prisma.forumMessage.findUnique({ where: { id } });
     if (!msg) throw new AppError(404, "Message not found");
-    if (mod.role === "WARDEN" && mod.hostelId !== msg.hostelId) {
-      throw new AppError(403, "You can only moderate your own hostel's forum");
-    }
 
     if (body.action === "hide") {
       await prisma.forumMessage.update({

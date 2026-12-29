@@ -21,6 +21,7 @@ export async function GET() {
       settings,
       users,
       upcomingSportsSlots,
+      mealSlots,
       activeBlocks,
       auditLogs,
     ] = await Promise.all([
@@ -40,6 +41,9 @@ export async function GET() {
           rollNo: true,
           roomNo: true,
           parentMobile: true,
+          phone: true,
+          isActive: true,
+          photoUrl: true,
           hostelId: true,
           messId: true,
           sportsBlockedUntil: true,
@@ -48,12 +52,26 @@ export async function GET() {
           mess: { select: { name: true } },
         },
         orderBy: [{ role: "asc" }, { name: "asc" }],
-        take: 120,
+        take: 300,
       }),
       prisma.slot.findMany({
         where: { kind: "SPORT", date: { gte: today } },
         orderBy: { startsAt: "asc" },
         take: 80,
+      }),
+      prisma.slot.findMany({
+        where: { kind: "MEAL", date: { gte: today } },
+        orderBy: [{ resourceId: "asc" }, { startsAt: "asc" }],
+        take: 500,
+        select: {
+          id: true,
+          resourceId: true,
+          label: true,
+          date: true,
+          capacity: true,
+          bookedCount: true,
+          blocked: true,
+        },
       }),
       prisma.user.findMany({
         where: { sportsBlockedUntil: { gt: new Date() } },
@@ -66,6 +84,13 @@ export async function GET() {
       }),
     ]);
 
+    const unitCodeLookup = new Map<string, string>();
+    for (const s of upcomingSportsSlots) {
+      if (s.checkInCode && !unitCodeLookup.has(s.resourceId)) {
+        unitCodeLookup.set(s.resourceId, s.checkInCode);
+      }
+    }
+
     return NextResponse.json({
       demoMode: DEMO_MODE,
       hostels,
@@ -74,6 +99,15 @@ export async function GET() {
       settings,
       users,
       sportsSlots: upcomingSportsSlots,
+      mealSlots,
+      venueCodes: facilities.flatMap((f) =>
+        f.units.map((u) => ({
+          id: u.id,
+          venue: `${f.name} · ${u.name}`,
+          sport: f.sport,
+          checkInCode: unitCodeLookup.get(u.id) ?? null,
+        }))
+      ),
       blockedStudents: activeBlocks,
       auditLogs,
     });
@@ -81,6 +115,69 @@ export async function GET() {
     return handleApiError(err);
   }
 }
+
+const ROOM_NO_RE = /^\d{1,10}$/;
+const PHONE_10_RE = /^\d{10}$/;
+
+function isValidPhone(val: string): boolean {
+  return PHONE_10_RE.test(val);
+}
+
+const createUserSchema = z
+  .object({
+    action: z.literal("createUser"),
+    name: z.string().trim().min(2).max(100),
+    email: z.string().trim().email(),
+    role: z.enum(ROLES),
+    password: z.string().min(8).max(100),
+    hostelId: z.string().optional().nullable(),
+    messId: z.string().optional().nullable(),
+    roomNo: z.string().trim().max(20).optional().nullable(),
+    rollNo: z.string().trim().max(30).optional().nullable(),
+    parentMobile: z.string().trim().max(24).optional().nullable(),
+    phone: z.string().trim().max(24).optional().nullable(),
+  })
+  .superRefine((data, ctx) => {
+    const room = data.roomNo?.trim() ?? "";
+    const parentMobile = data.parentMobile?.trim() ?? "";
+    const phone = data.phone?.trim() ?? "";
+
+    if (data.role === "STUDENT" && !room) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["roomNo"],
+        message: "Room number is required for students",
+      });
+    } else if (room && !ROOM_NO_RE.test(room)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["roomNo"],
+        message: "Room number must contain digits only",
+      });
+    }
+
+    if (data.role === "STUDENT" && !parentMobile) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["parentMobile"],
+        message: "Parent mobile number is required for students",
+      });
+    } else if (parentMobile && !isValidPhone(parentMobile)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["parentMobile"],
+        message: "Enter a valid 10-digit parent mobile number",
+      });
+    }
+
+    if (phone && !isValidPhone(phone)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["phone"],
+        message: "Enter a valid 10-digit phone number",
+      });
+    }
+  });
 
 const actionSchema = z.discriminatedUnion("action", [
   z.object({
@@ -129,6 +226,40 @@ const actionSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("importRoster"),
     csv: z.string().min(5).max(50000),
+  }),
+  z.object({
+    action: z.literal("createUser"),
+    name: z.string().trim().min(2).max(100),
+    email: z.string().trim().email(),
+    role: z.enum(ROLES),
+    password: z.string().min(8).max(100),
+    hostelId: z.string().optional().nullable(),
+    messId: z.string().optional().nullable(),
+    roomNo: z.string().trim().max(20).optional().nullable(),
+    rollNo: z.string().trim().max(30).optional().nullable(),
+    parentMobile: z.string().trim().max(24).optional().nullable(),
+    phone: z.string().trim().max(24).optional().nullable(),
+  }),
+  z.object({
+    action: z.literal("updateUserAccount"),
+    userId: z.string().min(1),
+    isActive: z.boolean().optional(),
+    newPassword: z.string().min(8).max(100).optional(),
+    name: z.string().trim().min(2).max(100).optional(),
+    role: z.enum(ROLES).optional(),
+    hostelId: z.string().optional().nullable(),
+    messId: z.string().optional().nullable(),
+    roomNo: z.string().max(20).optional().nullable(),
+    rollNo: z.string().max(30).optional().nullable(),
+    parentMobile: z.string().max(20).optional().nullable(),
+    photoUrl: z.string().max(500).optional().nullable(),
+    reason: z.string().trim().max(200).optional(),
+  }),
+  z.object({
+    action: z.literal("updateMealSlotCapacity"),
+    resourceId: z.string().min(3), // "${messId}:${meal}"
+    label: z.string().max(80), // batch label, e.g. "Batch 1 (08:00)"
+    capacity: z.number().int().min(1).max(2000),
   }),
 ]);
 
@@ -337,6 +468,129 @@ export async function POST(req: NextRequest) {
           details: { imported },
         });
         return NextResponse.json({ ok: true, imported });
+      }
+
+      case "createUser": {
+        createUserSchema.parse(body);
+        const email = body.email.toLowerCase();
+        const [emailTaken, rollTaken] = await Promise.all([
+          prisma.user.findUnique({ where: { email }, select: { id: true } }),
+          body.rollNo
+            ? prisma.user.findUnique({
+                where: { rollNo: body.rollNo.toUpperCase() },
+                select: { id: true },
+              })
+            : Promise.resolve(null),
+        ]);
+        if (emailTaken) throw new AppError(409, "A user with this email already exists");
+        if (rollTaken) throw new AppError(409, "A user with this roll number already exists");
+
+        const created = await prisma.user.create({
+          data: {
+            name: body.name,
+            email,
+            passwordHash: await hashPassword(body.password),
+            role: body.role,
+            hostelId: body.hostelId ?? null,
+            messId: body.messId ?? null,
+            roomNo: body.roomNo ?? null,
+            rollNo: body.rollNo?.toUpperCase() ?? null,
+            parentMobile: body.parentMobile ?? null,
+            phone: body.phone ?? null,
+          },
+        });
+        await logAudit({
+          actorId: admin.id,
+          action: "USER_CREATED",
+          entityType: "user",
+          entityId: created.id,
+          details: { email, role: body.role },
+        });
+        return NextResponse.json({ ok: true, id: created.id });
+      }
+
+      case "updateUserAccount": {
+        if (body.userId === admin.id && body.isActive === false) {
+          throw new AppError(400, "You cannot deactivate your own admin account");
+        }
+        const target = await prisma.user.findUnique({ where: { id: body.userId } });
+        if (!target) throw new AppError(404, "User not found");
+        if (body.rollNo) {
+          const rollTaken = await prisma.user.findFirst({
+            where: { rollNo: body.rollNo.toUpperCase(), id: { not: body.userId } },
+            select: { id: true },
+          });
+          if (rollTaken) throw new AppError(409, "Roll number already in use");
+        }
+        await prisma.user.update({
+          where: { id: body.userId },
+          data: {
+            ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
+            ...(body.newPassword ? { passwordHash: await hashPassword(body.newPassword) } : {}),
+            ...(body.name !== undefined ? { name: body.name } : {}),
+            ...(body.role !== undefined ? { role: body.role } : {}),
+            ...(body.hostelId !== undefined ? { hostelId: body.hostelId } : {}),
+            ...(body.messId !== undefined ? { messId: body.messId } : {}),
+            ...(body.roomNo !== undefined ? { roomNo: body.roomNo } : {}),
+            ...(body.rollNo !== undefined ? { rollNo: body.rollNo?.toUpperCase() ?? null } : {}),
+            ...(body.parentMobile !== undefined ? { parentMobile: body.parentMobile } : {}),
+            ...(body.photoUrl !== undefined ? { photoUrl: body.photoUrl } : {}),
+          },
+        });
+        // Deactivated users lose all sessions
+        if (body.isActive === false) {
+          await prisma.session.deleteMany({ where: { userId: body.userId } });
+        }
+        await logAudit({
+          actorId: admin.id,
+          action: "USER_ACCOUNT_UPDATED",
+          entityType: "user",
+          entityId: body.userId,
+          reason: body.reason ?? null,
+          details: {
+            isActive: body.isActive,
+            role: body.role,
+            passwordReset: Boolean(body.newPassword),
+          },
+        });
+        return NextResponse.json({ ok: true });
+      }
+
+      case "updateMealSlotCapacity": {
+        const where: Record<string, unknown> = {
+          kind: "MEAL",
+          resourceId: body.resourceId,
+          label: body.label,
+          date: { gte: getIstDateString() },
+        };
+        const targets = await prisma.slot.findMany({
+          where,
+          select: { id: true, bookedCount: true, label: true, date: true },
+        });
+        if (targets.length === 0) throw new AppError(404, "No matching meal slots found");
+        const maxBooked = Math.max(...targets.map((t) => t.bookedCount));
+        if (body.capacity < maxBooked) {
+          throw new AppError(
+            400,
+            `Capacity cannot be below already-booked count (${maxBooked})`
+          );
+        }
+        await prisma.slot.updateMany({
+          where: { id: { in: targets.map((t) => t.id) } },
+          data: { capacity: body.capacity },
+        });
+        await logAudit({
+          actorId: admin.id,
+          action: "MEAL_SLOT_CAPACITY_UPDATED",
+          entityType: "slot",
+          entityId: body.resourceId,
+          details: {
+            capacity: body.capacity,
+            slotsUpdated: targets.length,
+            label: body.label ?? null,
+          },
+        });
+        return NextResponse.json({ ok: true, updated: targets.length });
       }
     }
   } catch (err) {

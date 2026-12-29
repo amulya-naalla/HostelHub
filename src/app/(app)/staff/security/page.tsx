@@ -14,22 +14,17 @@ export default function SecurityPage() {
   const [sosAlerts, setSosAlerts] = useState<
     { id: string; studentName: string; hostelName: string; roomNo: string | null; status: string; locationText: string | null; escalatedAt: string | null; trustedContacts: { id: string; name: string; phone: string; relation: string }[]; createdAt: string }[]
   >([]);
-  const [nightReqs, setNightReqs] = useState<
-    { id: string; type: string; location: string; status: string; requestedFor: string; student?: { name: string } }[]
-  >([]);
   const [outNow, setOutNow] = useState<
     { id: string; studentName: string; hostelName: string; destination: string; expectedInAt: string; late: boolean }[]
   >([]);
 
   const load = async () => {
     try {
-      const [sRes, nRes, oRes] = await Promise.all([
+      const [sRes, oRes] = await Promise.all([
         fetch("/api/sos", { cache: "no-store" }),
-        fetch("/api/safety/night-requests", { cache: "no-store" }),
         fetch("/api/outpass?status=OUT", { cache: "no-store" }),
       ]);
       if (sRes.ok) setSosAlerts((await sRes.json()).alerts || []);
-      if (nRes.ok) setNightReqs((await nRes.json()).requests || []);
       if (oRes.ok) setOutNow((await oRes.json()).outpasses || []);
     } finally {
       setLoading(false);
@@ -154,60 +149,6 @@ export default function SecurityPage() {
         </CardContent>
       </Card>
 
-      {/* Night Requests */}
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base">Night Requests ({nightReqs.length})</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-2">
-          {nightReqs.slice(0, 6).map((r) => (
-            <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2.5 text-xs">
-              <div>
-                <div className="flex items-center gap-1.5">
-                  <StatusBadge status={r.status} />
-                  <strong>{r.type}</strong>
-                </div>
-                <p className="text-muted-foreground">
-                  {r.student?.name} · {r.location} · {formatIstDateTime(r.requestedFor)} IST
-                </p>
-              </div>
-              <div className="flex gap-1">
-                {r.status === "REQUESTED" && (
-                  <Button
-                    size="sm"
-                    onClick={async () => {
-                      await fetch("/api/safety/night-requests", {
-                        method: "PATCH",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ id: r.id, toStatus: "ACCEPTED" }),
-                      });
-                      load();
-                    }}
-                  >
-                    Accept
-                  </Button>
-                )}
-                {r.status === "ACCEPTED" && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={async () => {
-                      await fetch("/api/safety/night-requests", {
-                        method: "PATCH",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ id: r.id, toStatus: "COMPLETED" }),
-                      });
-                      load();
-                    }}
-                  >
-                    Done
-                  </Button>
-                )}
-              </div>
-            </div>
-          ))}
-        </CardContent>
-      </Card>
     </div>
   );
 }

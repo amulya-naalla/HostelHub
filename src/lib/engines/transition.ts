@@ -9,7 +9,6 @@ export type EntityType =
   | "laundry"
   | "visitor"
   | "sos"
-  | "nightRequest"
   | "incident";
 
 export interface TransitionActor {
@@ -68,11 +67,6 @@ const RULES: Record<EntityType, Rule[]> = {
   sos: [
     { from: ["ACTIVE"], to: "ACKNOWLEDGED", roles: ["WARDEN", "SECURITY", "ADMIN"] },
     { from: ["ACTIVE", "ACKNOWLEDGED"], to: "RESOLVED", roles: ["WARDEN", "SECURITY", "ADMIN"] },
-  ],
-  nightRequest: [
-    { from: ["REQUESTED"], to: "ACCEPTED", roles: ["SECURITY", "ADMIN"] },
-    { from: ["ACCEPTED"], to: "COMPLETED", roles: ["SECURITY", "ADMIN"] },
-    { from: ["REQUESTED", "ACCEPTED"], to: "CANCELLED", roles: ["OWNER", "SECURITY", "ADMIN"] },
   ],
   incident: [
     { from: ["REPORTED"], to: "UNDER_REVIEW", roles: ["WARDEN", "SECURITY", "ADMIN"] },
@@ -159,15 +153,6 @@ export async function transition(
         titleLabel = "SOS Alert";
         break;
       }
-      case "nightRequest": {
-        const row = await tx.nightRequest.findUnique({ where: { id } });
-        if (!row) throw new AppError(404, "Night request not found");
-        currentStatus = row.status;
-        ownerId = row.studentId;
-        hostelId = row.hostelId;
-        titleLabel = `Night Request: ${row.type}`;
-        break;
-      }
       case "incident": {
         const row = await tx.incident.findUnique({ where: { id } });
         if (!row) throw new AppError(404, "Incident report not found");
@@ -247,14 +232,6 @@ export async function transition(
       }
       case "sos": {
         const res = await tx.sosAlert.updateMany({
-          where: { id, status: currentStatus },
-          data: updateData,
-        });
-        count = res.count;
-        break;
-      }
-      case "nightRequest": {
-        const res = await tx.nightRequest.updateMany({
           where: { id, status: currentStatus },
           data: updateData,
         });

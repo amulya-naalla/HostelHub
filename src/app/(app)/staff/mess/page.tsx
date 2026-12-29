@@ -39,6 +39,7 @@ export default function MessStaffPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [edits, setEdits] = useState<Record<string, string>>({});
+  const [mealErrors, setMealErrors] = useState<Record<string, string | null>>({});
 
   const load = async (targetDate = date, targetMess = messId) => {
     setLoading(true);
@@ -73,22 +74,37 @@ export default function MessStaffPage() {
     if (!data) return;
     setError(null);
     setNotice(null);
-    const res = await fetch("/api/mess/staff", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        messId: data.messId,
-        date,
-        meal,
-        items: edits[meal] || "",
-      }),
-    });
-    const json = await res.json();
-    if (!res.ok) {
-      setError(json.error || "Failed to save menu");
+    setMealErrors((p) => ({ ...p, [meal]: null }));
+    if (!(edits[meal] || "").trim()) {
+      const msg = `${MEAL_LABELS[meal]} menu items cannot be empty.`;
+      setMealErrors((p) => ({ ...p, [meal]: msg }));
+      setError(msg);
       return;
     }
-    setNotice(`${MEAL_LABELS[meal]} menu updated.`);
+    try {
+      const res = await fetch("/api/mess/staff", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          messId: data.messId,
+          date,
+          meal,
+          items: edits[meal] || "",
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg = json.error || "Failed to save menu";
+        setMealErrors((p) => ({ ...p, [meal]: msg }));
+        setError(msg);
+        return;
+      }
+      setNotice(`${MEAL_LABELS[meal]} menu updated.`);
+    } catch {
+      const msg = "Could not reach the server. Please try again.";
+      setMealErrors((p) => ({ ...p, [meal]: msg }));
+      setError(msg);
+    }
   };
 
   return (
@@ -172,6 +188,7 @@ export default function MessStaffPage() {
                 </div>
 
                 <div className="space-y-1.5">
+                  {mealErrors[s.meal] && <ErrorBanner message={mealErrors[s.meal] || ""} />}
                   <Textarea
                     value={edits[s.meal] || ""}
                     onChange={(e) => setEdits((p) => ({ ...p, [s.meal]: e.target.value }))}

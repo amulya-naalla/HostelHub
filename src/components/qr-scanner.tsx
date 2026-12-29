@@ -18,6 +18,7 @@ export function QrScanner({
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [manual, setManual] = useState("");
+  const [manualError, setManualError] = useState<string | null>(null);
   const lastCodeRef = useRef<string>("");
 
   useEffect(() => {
@@ -114,21 +115,37 @@ export function QrScanner({
       )}
 
       <form
-        className="flex gap-2"
+        noValidate
+        className="space-y-1.5"
         onSubmit={(e) => {
           e.preventDefault();
           const trimmed = manual.trim();
-          if (trimmed) onScan(trimmed);
+          if (!trimmed) {
+            setManualError("Enter or paste a pass token before verifying.");
+            return;
+          }
+          setManualError(null);
+          onScan(trimmed);
         }}
       >
-        <Input
-          value={manual}
-          onChange={(e) => setManual(e.target.value)}
-          placeholder={placeholder}
-        />
-        <Button type="submit" variant="outline">
-          Verify
-        </Button>
+        <div className="flex gap-2">
+          <Input
+            value={manual}
+            onChange={(e) => {
+              setManual(e.target.value);
+              if (manualError) setManualError(null);
+            }}
+            placeholder={placeholder}
+          />
+          <Button type="submit" variant="outline">
+            Verify
+          </Button>
+        </div>
+        {manualError && (
+          <p role="alert" className="text-xs text-sos">
+            {manualError}
+          </p>
+        )}
       </form>
     </div>
   );

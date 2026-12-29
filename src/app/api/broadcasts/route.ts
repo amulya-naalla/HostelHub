@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requireApiUser, requireApiRole } from "@/lib/auth";
+import { requireApiUser, requireApiRole, logAudit } from "@/lib/auth";
 import { handleApiError, AppError } from "@/lib/errors";
 import { notify } from "@/lib/engines/notify";
 
@@ -14,7 +14,14 @@ export async function GET(req: NextRequest) {
       where: activeOnly ? { active: true } : undefined,
       include: {
         author: { select: { name: true, role: true } },
-        acks: { select: { userId: true, ackedAt: true } },
+        acks: {
+          select: {
+            userId: true,
+            response: true,
+            ackedAt: true,
+            user: { select: { name: true } },
+          },
+        },
       },
       orderBy: { createdAt: "desc" },
       take: 15,
@@ -40,6 +47,12 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       broadcasts: rows.map((b) => {
         const ackedIds = new Set(b.acks.map((a) => a.userId));
+        const safe = b.acks
+          .filter((a) => a.response !== "NEED_HELP")
+          .map((a) => ({ id: a.userId, name: a.user.name }));
+        const needHelp = b.acks
+          .filter((a) => a.response === "NEED_HELP")
+          .map((a) => ({ id: a.userId, name: a.user.name }));
         return {
           id: b.id,
           title: b.title,
@@ -49,10 +62,14 @@ export async function GET(req: NextRequest) {
           authorName: b.author.name,
           createdAt: b.createdAt,
           acked: ackedIds.has(user.id),
+          myResponse:
+            b.acks.find((a) => a.userId === user.id)?.response ?? null,
           ackCount: b.acks.length,
           ...(isStaff && !activeOnly
             ? {
                 totalStudents,
+                safeList: safe.slice(0, 100),
+                needHelpList: needHelp.slice(0, 100),
                 nonResponders: studentLookup
                   .filter((s) => !ackedIds.has(s.id))
                   .slice(0, 50),
@@ -105,6 +122,40 @@ export async function POST(req: NextRequest) {
     );
 
     return NextResponse.json({ id: broadcast.id, broadcast }, { status: 201 });
+  } catch (err) {
+    return handleApiError(err);
+  }
+}
+
+const patchSchema = z.object({
+  id: z.string().min(1),
+  active: z.boolean(),
+});
+
+export async function PATCH(req: NextRequest) {
+  try {
+    const user = await requireApiRole(["WARDEN", "ADMIN"]);
+    const body = patchSchema.parse(await req.json());
+
+    const existing = await prisma.broadcast.findUnique({ where: { id: body.id } });
+    if (!existing) {
+      throw new AppError(404, "Broadcast not found");
+    }
+
+    const updated = await prisma.broadcast.update({
+      where: { id: body.id },
+      data: { active: body.active },
+    });
+
+    await logAudit({
+      actorId: user.id,
+      action: body.active ? "BROADCAST_RESUMED" : "BROADCAST_STOPPED",
+      entityType: "broadcast",
+      entityId: body.id,
+      details: { title: existing.title },
+    });
+
+    return NextResponse.json({ ok: true, broadcast: updated });
   } catch (err) {
     return handleApiError(err);
   }

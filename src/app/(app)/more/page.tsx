@@ -11,73 +11,140 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { requirePageUser } from "@/lib/auth";
-import { Card, CardContent } from "@/components/ui/card";
 import { DEMO_MODE, ROLE_LABELS } from "@/lib/constants";
 
 export default async function MorePage() {
   const user = await requirePageUser();
 
   const links = [
-    { href: "/outpass", label: "Outpass & QR Pass", desc: "Request leave, parent OTP, safe arrival", icon: FileText },
-    { href: "/laundry", label: "Laundry", desc: "Schedule pickup, track stages, receipt", icon: Shirt },
-    { href: "/announcements", label: "Announcements", desc: "Pinned hostel, mess & campus notices", icon: Megaphone },
-    { href: "/forum", label: "Hostel Forum", desc: "General, Help & Lost and Found chat", icon: MessageSquare },
-    { href: "/safety", label: "Safety Center", desc: "SOS, trusted contacts, night requests, visitors, incidents", icon: ShieldAlert },
+    {
+      href: "/outpass",
+      label: "Outpass and QR pass",
+      desc: "Request leave, parent OTP, safe arrival",
+      icon: FileText,
+    },
+    {
+      href: "/laundry",
+      label: "Laundry",
+      desc: "Schedule pickup, track stages, printable receipt",
+      icon: Shirt,
+    },
+    {
+      href: "/announcements",
+      label: "Announcements",
+      desc: "Pinned hostel, mess and campus notices",
+      icon: Megaphone,
+    },
+    {
+      href: "/forum",
+      label: "Hostel forum",
+      desc: "General, Help and Lost & Found chat",
+      icon: MessageSquare,
+    },
+    {
+      href: "/safety",
+      label: "Safety center",
+      desc: "SOS, trusted contacts, visitors and incidents",
+      icon: ShieldAlert,
+    },
   ];
 
   if (user.role === "ADMIN") {
     links.push(
-      { href: "/staff/admin", label: "Admin Console", desc: "Roster import, capacities, overrides, reset", icon: Settings },
-      { href: "/staff/mess", label: "Mess Staff Dashboard", desc: "Menus, headcounts, feedback", icon: Users },
-      { href: "/staff/laundry", label: "Laundry Staff Queue", desc: "Confirm counts, stage progress", icon: Shirt }
+      {
+        href: "/staff/admin",
+        label: "Admin console",
+        desc: "Roster import, capacities, overrides and reset",
+        icon: Settings,
+      },
+      {
+        href: "/staff/mess",
+        label: "Mess staff dashboard",
+        desc: "Menus, headcounts and feedback",
+        icon: Users,
+      },
+      {
+        href: "/staff/laundry",
+        label: "Laundry staff queue",
+        desc: "Confirm counts and stage progress",
+        icon: Shirt,
+      }
     );
   }
 
-  if (DEMO_MODE) {
+  if (DEMO_MODE && user.role === "STUDENT") {
     links.push({
       href: "/demo/sms",
-      label: "Parent SMS Simulator",
+      label: "Parent SMS simulator",
       desc: "Inspect simulated OTP SMS messages",
       icon: Smartphone,
     });
   }
 
   return (
-    <div className="space-y-4">
-      <Card>
-        <CardContent className="flex items-center justify-between p-4">
-          <div>
-            <p className="text-base font-bold">{user.name}</p>
-            <p className="text-xs text-muted-foreground">
-              {ROLE_LABELS[user.role]}
-              {user.rollNo ? ` · ${user.rollNo}` : ""}
-              {user.hostelName ? ` · ${user.hostelName}` : ""}
-              {user.roomNo ? ` Room ${user.roomNo}` : ""}
-            </p>
-            {user.messName && (
-              <p className="text-xs text-muted-foreground">Mess: {user.messName}</p>
-            )}
-          </div>
-        </CardContent>
-      </Card>
+    <div className="space-y-8">
+      {/* Page title + profile summary */}
+      <div className="space-y-2 border-b border-border pb-6">
+        <h1 className="font-display text-4xl font-bold leading-[1.05] tracking-[-0.02em] text-foreground lg:text-[48px]">
+          More
+        </h1>
+        <div className="space-y-0.5 pt-2">
+          <p className="text-lg font-semibold text-foreground">{user.name}</p>
+          <p className="text-sm text-muted-foreground">
+            {ROLE_LABELS[user.role]}
+            {user.rollNo ? `, ${user.rollNo}` : ""}
+            {user.hostelName ? `, ${user.hostelName}` : ""}
+            {user.roomNo ? `, Room ${user.roomNo}` : ""}
+            {user.messName ? `, ${user.messName}` : ""}
+          </p>
+        </div>
+      </div>
 
-      <div className="space-y-2">
+      {/* Plain rows with 1px dividers */}
+      <div className="divide-y divide-border border-y border-border">
         {links.map((item) => {
           const Icon = item.icon;
+          const isNewTab = item.href === "/demo/sms";
+          const rowContent = (
+            <>
+              <Icon
+                className="h-5 w-5 shrink-0 text-amber-text"
+                aria-hidden="true"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="text-base font-semibold text-foreground">
+                  {item.label}
+                </p>
+                <p className="text-sm text-muted-foreground">{item.desc}</p>
+              </div>
+              <ChevronRight
+                className="h-5 w-5 shrink-0 text-muted-foreground"
+                aria-hidden="true"
+              />
+            </>
+          );
+
+          if (isNewTab) {
+            return (
+              <a
+                key={item.href}
+                href={item.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex min-h-[68px] items-center gap-4 px-2 py-4 transition-colors hover:bg-panel focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-[-3px] focus-visible:outline-amber"
+              >
+                {rowContent}
+              </a>
+            );
+          }
+
           return (
-            <Link key={item.href} href={item.href} className="block">
-              <Card className="transition hover:border-primary/40 hover:bg-accent/30">
-                <CardContent className="flex items-center gap-3 p-3.5">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                    <Icon className="h-5 w-5" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold">{item.label}</p>
-                    <p className="truncate text-xs text-muted-foreground">{item.desc}</p>
-                  </div>
-                  <ChevronRight className="h-4 w-4 text-muted-foreground" />
-                </CardContent>
-              </Card>
+            <Link
+              key={item.href}
+              href={item.href}
+              className="flex min-h-[68px] items-center gap-4 px-2 py-4 transition-colors hover:bg-panel focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-[-3px] focus-visible:outline-amber"
+            >
+              {rowContent}
             </Link>
           );
         })}

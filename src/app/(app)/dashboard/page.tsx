@@ -1,23 +1,44 @@
 import Link from "next/link";
-import {
-  UtensilsCrossed,
-  FileText,
-  Megaphone,
-  AlertCircle,
-  CalendarCheck2,
-  Shirt,
-  ChevronRight,
-} from "lucide-react";
+import { redirect } from "next/navigation";
+import { ChevronRight } from "lucide-react";
 import { requirePageUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getEmergencyNumbers } from "@/lib/settings";
-import { getIstDateString, formatIstDateTime } from "@/lib/time";
-import { MEAL_LABELS, ROLE_HOME, type MealType } from "@/lib/constants";
-import { redirect } from "next/navigation";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import {
+  getIstDateString,
+  formatIstDateTime,
+  IST_TIMEZONE,
+} from "@/lib/time";
+import {
+  MEAL_LABELS,
+  ROLE_HOME,
+  ROLE_LABELS,
+  type MealType,
+} from "@/lib/constants";
 import { StatusBadge } from "@/components/ui/states";
+import { Button } from "@/components/ui/button";
 import { SosHoldButton } from "@/components/sos-button";
+
+function getIstGreeting(now: Date = new Date()): string {
+  const hourStr = new Intl.DateTimeFormat("en-IN", {
+    timeZone: IST_TIMEZONE,
+    hour: "2-digit",
+    hour12: false,
+  }).format(now);
+  const hour = Number(hourStr);
+  if (hour >= 5 && hour < 12) return "Good morning";
+  if (hour >= 12 && hour < 17) return "Good afternoon";
+  return "Good evening";
+}
+
+function formatLongIstDate(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-IN", {
+    timeZone: IST_TIMEZONE,
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  }).format(now);
+}
 
 export default async function DashboardPage() {
   const user = await requirePageUser();
@@ -62,168 +83,259 @@ export default async function DashboardPage() {
       }),
     ]);
 
-  const unreadAnns = announcements.filter((a) => a.reads.length === 0);
+  const unreadCount = announcements.filter((a) => a.reads.length === 0).length;
   const mealOrder: MealType[] = ["BREAKFAST", "LUNCH", "SNACKS", "DINNER"];
   const sortedMenus = mealOrder
     .map((m) => menus.find((x) => x.meal === m))
-    .filter(Boolean);
+    .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+  const firstName = user.name.split(" ")[0];
+  const greeting = getIstGreeting();
+  const dateLabel = formatLongIstDate();
+  const metaParts = [
+    ROLE_LABELS[user.role],
+    user.hostelName,
+    user.roomNo ? `Room ${user.roomNo}` : null,
+    user.messName,
+  ].filter(Boolean);
 
   return (
-    <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-bold tracking-tight">
-          Hi, {user.name.split(" ")[0]}
-        </h1>
-        <p className="text-xs text-muted-foreground">
-          {user.hostelName ?? "IIT Hyderabad"}
-          {user.roomNo ? ` · Room ${user.roomNo}` : ""}
-          {user.messName ? ` · ${user.messName}` : ""}
-        </p>
-      </div>
+    <div className="space-y-10">
+      {/* 190px dusk hostel image strip fading into the background */}
+      <section className="relative -mx-4 -mt-6 h-[190px] overflow-hidden lg:-mx-12 lg:-mt-8">
+        <img
+          src="/landing/hero.webp"
+          alt="Campus hostel facade at dusk"
+          className="h-full w-full object-cover object-center"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-t from-background via-background/70 to-transparent"
+        />
+        <div className="absolute inset-x-0 bottom-0 px-4 pb-4 lg:px-12 lg:pb-5">
+          <h1 className="font-display text-3xl font-bold leading-[1.08] tracking-[-0.02em] text-foreground sm:text-4xl lg:text-[48px]">
+            {greeting}, {firstName}.
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground sm:text-base">
+            {metaParts.join(", ")}
+          </p>
+        </div>
+      </section>
 
-      {/* Emergency SOS always prominent */}
-      <SosHoldButton emergencyPhone={emergency.national} />
-
-      {/* Active Outpass / QR */}
-      <Card>
-        <CardHeader className="pb-2">
-          <div className="flex items-center justify-between">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <FileText className="h-4 w-4 text-primary" />
-              Active Outpass
-            </CardTitle>
-            <Link href="/outpass" className="text-xs font-medium text-primary hover:underline">
-              Manage
-            </Link>
+      {/* Two columns on desktop (1.6 : 1, 48px gap); SOS right under greeting on phone */}
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1.6fr_1fr] lg:items-start lg:gap-12">
+        {/* Left column: Today's menu */}
+        <section className="order-2 space-y-5 lg:order-1">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="font-display text-2xl font-bold leading-tight tracking-[-0.02em] text-foreground lg:text-[28px]">
+                Today at {user.messName ?? "Mess"}
+              </h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">{dateLabel}</p>
+            </div>
+            <Button asChild variant="outline" size="sm">
+              <Link href="/mess">Change slots or skip</Link>
+            </Button>
           </div>
-        </CardHeader>
-        <CardContent>
-          {activeOutpass ? (
-            <Link
-              href={`/outpass/${activeOutpass.id}`}
-              className="flex items-center justify-between rounded-lg border bg-primary/5 p-3 hover:border-primary/40"
-            >
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <StatusBadge status={activeOutpass.status} />
-                  <span className="text-sm font-semibold">{activeOutpass.destination}</span>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  Out: {formatIstDateTime(activeOutpass.outAt)} IST
-                </p>
-              </div>
-              <ChevronRight className="h-4 w-4 text-muted-foreground" />
-            </Link>
+
+          {sortedMenus.length === 0 ? (
+            <div className="rounded-xl border border-border bg-panel p-5">
+              <p className="text-base font-semibold text-foreground">
+                No menu posted for today yet.
+              </p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Open Mess to check upcoming days or manage your meal slots.
+              </p>
+            </div>
           ) : (
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>No active outpass right now.</span>
-              <Link href="/outpass" className="font-semibold text-primary hover:underline">
-                Request one →
-              </Link>
+            <div className="divide-y divide-border border-y border-border">
+              {sortedMenus.map((m) => (
+                <div
+                  key={m.id}
+                  className="flex flex-col gap-1 py-4 sm:flex-row sm:items-baseline sm:gap-6"
+                >
+                  <span className="w-28 shrink-0 text-base font-semibold text-foreground">
+                    {MEAL_LABELS[m.meal as MealType]}
+                  </span>
+                  <p className="text-base leading-relaxed text-muted-foreground">
+                    {m.items}
+                  </p>
+                </div>
+              ))}
             </div>
           )}
-        </CardContent>
-      </Card>
 
-      {/* Quick actions */}
-      <div className="grid grid-cols-3 gap-2">
-        <Link href="/complaints">
-          <Card className="h-full hover:border-primary/40">
-            <CardContent className="flex flex-col items-center gap-1 p-3 text-center">
-              <AlertCircle className="h-5 w-5 text-primary" />
-              <span className="text-xs font-semibold">Complaints</span>
-              <span className="text-[11px] text-muted-foreground">
+          <div className="rounded-lg border border-border-strong bg-panel px-4 py-3 text-sm font-medium text-amber-text">
+            Changes to a day&apos;s meals close at 9 pm IST the day before.
+          </div>
+        </section>
+
+        {/* Right column: SOS, Outpass panel (amber border), 3 link rows */}
+        <aside className="order-1 space-y-5 lg:order-2">
+          <SosHoldButton emergencyPhone={emergency.national} />
+
+          {/* Outpass panel with amber border */}
+          <div className="rounded-xl border border-amber-text/70 bg-panel p-5 dark:border-amber">
+            {activeOutpass ? (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <StatusBadge status={activeOutpass.status} />
+                  <Link
+                    href="/outpass"
+                    className="text-sm font-medium text-amber-text hover:underline"
+                  >
+                    Manage
+                  </Link>
+                </div>
+                <div>
+                  <p className="font-display text-xl font-bold text-foreground">
+                    {activeOutpass.destination}
+                  </p>
+                  <p className="mt-0.5 text-sm text-muted-foreground">
+                    Out: {formatIstDateTime(activeOutpass.outAt)} IST
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <Button asChild size="default">
+                    <Link href={`/outpass/${activeOutpass.id}`}>
+                      Open outpass
+                    </Link>
+                  </Button>
+                  <Button asChild variant="outline" size="default">
+                    <Link href="/outpass">Manage</Link>
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div>
+                  <h2 className="font-display text-xl font-bold text-foreground">
+                    No active outpass
+                  </h2>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Request one before you leave.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <Button asChild size="default">
+                    <Link href="/outpass">Request outpass</Link>
+                  </Button>
+                  <Button asChild variant="outline" size="default">
+                    <Link href="/outpass">Manage</Link>
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Three 64px link rows */}
+          <div className="space-y-2.5">
+            <Link
+              href="/complaints"
+              className="flex min-h-[64px] items-center justify-between gap-3 rounded-xl border border-border bg-panel px-5 transition-colors hover:bg-raised focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-amber"
+            >
+              <span className="text-base font-semibold text-foreground">
+                Complaints
+              </span>
+              <span className="text-sm font-semibold text-rust-text">
                 {openComplaintsCount} open
               </span>
-            </CardContent>
-          </Card>
-        </Link>
-        <Link href="/sports">
-          <Card className="h-full hover:border-primary/40">
-            <CardContent className="flex flex-col items-center gap-1 p-3 text-center">
-              <CalendarCheck2 className="h-5 w-5 text-primary" />
-              <span className="text-xs font-semibold">Book Sports</span>
-              <span className="text-[11px] text-muted-foreground">Courts &amp; Gym</span>
-            </CardContent>
-          </Card>
-        </Link>
-        <Link href="/laundry">
-          <Card className="h-full hover:border-primary/40">
-            <CardContent className="flex flex-col items-center gap-1 p-3 text-center">
-              <Shirt className="h-5 w-5 text-primary" />
-              <span className="text-xs font-semibold">Laundry</span>
-              <span className="text-[11px] text-muted-foreground">Pickup &amp; Track</span>
-            </CardContent>
-          </Card>
-        </Link>
+            </Link>
+
+            <Link
+              href="/sports"
+              className="flex min-h-[64px] items-center justify-between gap-3 rounded-xl border border-border bg-panel px-5 transition-colors hover:bg-raised focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-amber"
+            >
+              <span className="text-base font-semibold text-foreground">
+                Book sports
+              </span>
+              <span className="text-sm text-muted-foreground">
+                Courts and gym
+              </span>
+            </Link>
+
+            <Link
+              href="/laundry"
+              className="flex min-h-[64px] items-center justify-between gap-3 rounded-xl border border-border bg-panel px-5 transition-colors hover:bg-raised focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-amber"
+            >
+              <span className="text-base font-semibold text-foreground">
+                Laundry
+              </span>
+              <span className="text-sm text-muted-foreground">
+                Pickup and tracking
+              </span>
+            </Link>
+          </div>
+        </aside>
       </div>
 
-      {/* Today's Menu */}
-      <Card>
-        <CardHeader className="pb-2">
-          <div className="flex items-center justify-between">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <UtensilsCrossed className="h-4 w-4 text-primary" />
-              Today&apos;s Menu ({user.messName ?? "Mess"})
-            </CardTitle>
-            <Link href="/mess" className="text-xs font-medium text-primary hover:underline">
-              Slots / Skip
-            </Link>
-          </div>
-          <CardDescription>{today} · Changes lock at 9 PM IST prev day</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-2">
-          {sortedMenus.length === 0 ? (
-            <p className="text-xs text-muted-foreground">Menu not posted for today yet.</p>
-          ) : (
-            sortedMenus.map((m) => (
-              <div key={m!.id} className="rounded-lg bg-muted/60 px-3 py-2 text-xs">
-                <span className="font-semibold">{MEAL_LABELS[m!.meal as MealType]}:</span>{" "}
-                <span className="text-muted-foreground">{m!.items}</span>
-              </div>
-            ))
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Unread Announcements */}
-      <Card>
-        <CardHeader className="pb-2">
-          <div className="flex items-center justify-between">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Megaphone className="h-4 w-4 text-primary" />
+      {/* Existing Announcements preview preserved cleanly below */}
+      <section className="space-y-4 border-t border-border pt-8">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-baseline gap-3">
+            <h2 className="font-display text-2xl font-bold tracking-[-0.02em] text-foreground">
               Announcements
-              {unreadAnns.length > 0 && (
-                <Badge variant="default">{unreadAnns.length} unread</Badge>
-              )}
-            </CardTitle>
-            <Link href="/announcements" className="text-xs font-medium text-primary hover:underline">
-              View all
-            </Link>
+            </h2>
+            {unreadCount > 0 && (
+              <span className="text-sm font-semibold text-amber-text">
+                {unreadCount} unread
+              </span>
+            )}
           </div>
-        </CardHeader>
-        <CardContent className="space-y-2">
-          {announcements.length === 0 ? (
-            <p className="text-xs text-muted-foreground">No announcements right now.</p>
-          ) : (
-            announcements.map((a) => (
-              <Link
-                key={a.id}
-                href="/announcements"
-                className="block rounded-lg border p-2.5 text-xs hover:bg-accent/40"
-              >
-                <div className="flex items-center gap-1.5 font-semibold">
-                  {a.reads.length === 0 && (
-                    <span className="h-2 w-2 rounded-full bg-primary" />
-                  )}
-                  <span className="truncate">{a.title}</span>
-                </div>
-                <p className="mt-0.5 line-clamp-1 text-muted-foreground">{a.body}</p>
-              </Link>
-            ))
-          )}
-        </CardContent>
-      </Card>
+          <Link
+            href="/announcements"
+            className="text-sm font-semibold text-amber-text hover:underline"
+          >
+            View all
+          </Link>
+        </div>
+
+        {announcements.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            No announcements right now. Check back later for hostel and mess notices.
+          </p>
+        ) : (
+          <div className="divide-y divide-border border-y border-border">
+            {announcements.map((a) => {
+              const unread = a.reads.length === 0;
+              return (
+                <Link
+                  key={a.id}
+                  href="/announcements"
+                  className="flex min-h-[64px] items-center justify-between gap-4 py-3.5 transition-colors hover:bg-panel/60 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-[-3px] focus-visible:outline-amber"
+                >
+                  <div className="flex min-w-0 items-start gap-3">
+                    {unread ? (
+                      <span
+                        aria-label="Unread"
+                        className="mt-1.5 h-3.5 w-2.5 shrink-0 rounded-[2px] border border-amber-text bg-amber dark:border-transparent"
+                      />
+                    ) : (
+                      <span aria-hidden="true" className="mt-1.5 h-3.5 w-2.5 shrink-0" />
+                    )}
+                    <div className="min-w-0">
+                      <p
+                        className={`truncate text-base text-foreground ${
+                          unread ? "font-bold" : "font-medium"
+                        }`}
+                      >
+                        {a.title}
+                      </p>
+                      <p className="truncate text-sm text-muted-foreground">
+                        {a.body}
+                      </p>
+                    </div>
+                  </div>
+                  <ChevronRight
+                    className="h-4 w-4 shrink-0 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                </Link>
+              );
+            })}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

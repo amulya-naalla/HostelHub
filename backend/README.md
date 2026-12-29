@@ -1,0 +1,61 @@
+# HostelHub Backend (Node.js + Express.js + PostgreSQL `pg`)
+
+## Setup Steps
+
+### Option A: Cloud PostgreSQL (Neon / Managed Postgres)
+
+1. Provision a plain PostgreSQL 14+ database (e.g., **Neon**, Railway, or self-hosted Postgres).
+2. Copy `.env.example` → `.env` inside `backend/`.
+3. Set `DATABASE_URL` in `backend\.env` to your PostgreSQL URI (SSL is enabled automatically for non-localhost URLs).
+4. Install dependencies, initialize the schema, and start the server:
+   ```powershell
+   cd backend
+   npm install
+   npm run db:init
+   npm run dev
+   ```
+
+### Option B: Local PostgreSQL & pgAdmin 4
+
+1. **Install PostgreSQL & pgAdmin 4** (free, open-source).
+2. In **pgAdmin 4**, create a database named `hostelhub`.
+3. Configure environment variables:
+   ```powershell
+   cd backend
+   copy .env.example .env
+   # Update DATABASE_URL with your PostgreSQL username/password
+   ```
+4. Install dependencies and initialize the database:
+   ```powershell
+   npm install
+   npm run db:init
+   npm run typecheck
+   npm run dev
+   ```
+5. Verify the server at `http://localhost:4000/api/health`.
+
+## Default Demo Accounts (Password: `Demo@1234`)
+
+- **Student:** `student@hostelhub.local`
+- **Warden:** `warden@hostelhub.local`
+- **Security:** `security@hostelhub.local`
+- **Mess Staff:** `mess@hostelhub.local`
+- **Laundry Staff:** `laundry@hostelhub.local`
+- **Maintenance:** `maintenance@hostelhub.local`
+- **Admin:** `admin@hostelhub.local`
+
+## API Modules
+
+| Prefix | Module |
+| --- | --- |
+| `/api/auth` | Login, logout, session check (`/me`), student registration |
+| `/api/outpass` | Outpass requests, parent OTP verification, warden approval, gate QR scan, safe arrival |
+| `/api/mess` | Daily menu, preferred meal time slots, skips, pauses, feedback |
+| `/api/announcements` | Campus/hostel/mess announcements and read tracking |
+| `/api/complaints` | Complaints, upvotes, staff acknowledgements |
+| `/api/resources` | Shared facilities, atomic slot booking & cancellation |
+| `/api/forum` | Cab sharing, discussions, lost & found, comments, auto-hide reports |
+| `/api/laundry` | Laundry orders, garment items, status updates, ratings |
+| `/api/safety` | SOS alerts, night security requests, visitors, emergency broadcasts, incidents, contacts |
+| `/api/notifications` | In-app notifications and read status |
+| `/api/admin` | Hostels, messes, slot management, audit logs |

@@ -2,10 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Bell, CheckCheck, Info } from "lucide-react";
+import { Bell, CheckCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { EmptyState, LoadingState } from "@/components/ui/states";
 import { formatIstDateTime } from "@/lib/time";
 
@@ -41,6 +39,19 @@ export default function NotificationsPage() {
     load();
   }, []);
 
+  const markRead = async (id: string) => {
+    setItems((prev) =>
+      prev.map((n) =>
+        n.id === id && !n.readAt ? { ...n, readAt: new Date().toISOString() } : n
+      )
+    );
+    await fetch("/api/notifications", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids: [id] }),
+    });
+  };
+
   const markAllRead = async () => {
     await fetch("/api/notifications", {
       method: "PATCH",
@@ -51,7 +62,7 @@ export default function NotificationsPage() {
   };
 
   const enablePush = async () => {
-    setPushStatus("Requesting permission...");
+    setPushStatus("Requesting permission…");
     try {
       if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
         setPushStatus("Push notifications are not supported in this browser.");
@@ -79,81 +90,118 @@ export default function NotificationsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(sub.toJSON()),
       });
-      setPushStatus("Web push enabled on this device!");
+      setPushStatus("Web push enabled on this device.");
     } catch {
       setPushStatus("Could not enable web push on this device.");
     }
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight">Notifications</h1>
-          <p className="text-xs text-muted-foreground">Alerts, updates, and reminders</p>
+    <div className="space-y-8">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="font-display text-4xl font-bold leading-[1.05] tracking-[-0.02em] text-foreground lg:text-[48px]">
+            Alerts
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Updates, escalations and reminders for your hostel account.
+          </p>
         </div>
         <Button size="sm" variant="outline" onClick={markAllRead}>
-          <CheckCheck className="h-4 w-4" /> Mark all read
+          <CheckCheck className="h-4 w-4" aria-hidden="true" />
+          Mark all read
         </Button>
       </div>
 
-      <Card className="border-primary/20 bg-primary/5">
-        <CardContent className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-2 text-xs">
-            <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-            <div>
-              <p className="font-medium">Browser Push Alerts</p>
-              <p className="text-muted-foreground">
-                On iPhone/iPad, add HostelHub to your Home Screen first to receive push alerts.
-              </p>
-              {pushStatus && <p className="mt-1 font-medium text-primary">{pushStatus}</p>}
-            </div>
-          </div>
-          <Button size="sm" onClick={enablePush} className="shrink-0">
-            <Bell className="h-4 w-4" /> Enable push
-          </Button>
-        </CardContent>
-      </Card>
+      <section className="flex flex-col gap-3 rounded-xl border border-border bg-panel p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-1 text-sm">
+          <p className="font-semibold text-foreground">Browser push alerts</p>
+          <p className="text-muted-foreground">
+            On iPhone or iPad, add HostelHub to your Home Screen first to receive push alerts.
+          </p>
+          {pushStatus && (
+            <p className="font-medium text-amber-text">{pushStatus}</p>
+          )}
+        </div>
+        <Button size="sm" variant="outline" onClick={enablePush} className="shrink-0">
+          <Bell className="h-4 w-4" aria-hidden="true" />
+          Enable push
+        </Button>
+      </section>
 
       {loading ? (
-        <LoadingState />
+        <LoadingState label="Loading alerts…" />
       ) : items.length === 0 ? (
-        <EmptyState title="No notifications yet" description="Updates from your requests will appear here." />
+        <EmptyState
+          title="No alerts yet"
+          description="Updates from your complaints, outpasses, bookings and laundry will appear here."
+        />
       ) : (
-        <div className="space-y-2">
+        <div className="divide-y divide-border border-y border-border">
           {items.map((n) => {
-            const content = (
-              <Card
-                className={
-                  !n.readAt ? "border-primary/40 bg-primary/5" : undefined
-                }
-              >
-                <CardContent className="p-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="space-y-0.5">
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-semibold">{n.title}</span>
-                        {n.priority === "URGENT" && <Badge variant="danger">Urgent</Badge>}
-                        {n.priority === "HIGH" && <Badge variant="warning">High</Badge>}
-                        {!n.readAt && (
-                          <span className="h-2 w-2 rounded-full bg-primary" />
-                        )}
-                      </div>
-                      <p className="text-xs text-muted-foreground">{n.body}</p>
-                      <p className="text-[11px] text-muted-foreground">
-                        {formatIstDateTime(n.createdAt)} IST
-                      </p>
-                    </div>
+            const inner = (
+              <div className="flex items-start gap-3 py-4">
+                {!n.readAt ? (
+                  <span
+                    aria-label="Unread"
+                    className="mt-1.5 h-3.5 w-2.5 shrink-0 rounded-[2px] border border-amber-text bg-amber dark:border-transparent"
+                  />
+                ) : (
+                  <span aria-hidden="true" className="mt-1.5 h-3.5 w-2.5 shrink-0" />
+                )}
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`text-base text-foreground ${
+                        !n.readAt ? "font-bold" : "font-medium"
+                      }`}
+                    >
+                      {n.title}
+                    </span>
+                    {n.priority === "URGENT" && (
+                      <span className="text-xs font-semibold text-sos">Urgent</span>
+                    )}
+                    {n.priority === "HIGH" && (
+                      <span className="text-xs font-semibold text-amber-text">High</span>
+                    )}
                   </div>
-                </CardContent>
-              </Card>
+                  <p className="text-sm text-muted-foreground">{n.body}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {formatIstDateTime(n.createdAt)} IST
+                  </p>
+                </div>
+              </div>
             );
+
             return n.link ? (
-              <Link key={n.id} href={n.link} className="block">
-                {content}
+              <Link
+                key={n.id}
+                href={n.link}
+                onClick={() => {
+                  if (!n.readAt) void markRead(n.id);
+                }}
+                className="block transition-colors hover:bg-panel/60 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-[-3px] focus-visible:outline-amber"
+              >
+                {inner}
               </Link>
             ) : (
-              <div key={n.id}>{content}</div>
+              <div
+                key={n.id}
+                role={n.readAt ? undefined : "button"}
+                tabIndex={n.readAt ? undefined : 0}
+                onClick={() => {
+                  if (!n.readAt) void markRead(n.id);
+                }}
+                onKeyDown={(e) => {
+                  if (!n.readAt && (e.key === "Enter" || e.key === " ")) {
+                    e.preventDefault();
+                    void markRead(n.id);
+                  }
+                }}
+                className={!n.readAt ? "cursor-pointer" : undefined}
+              >
+                {inner}
+              </div>
             );
           })}
         </div>
