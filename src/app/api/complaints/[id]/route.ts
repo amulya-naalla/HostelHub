@@ -48,8 +48,7 @@ export async function GET(
       orderBy: { at: "asc" },
     });
 
-    const maskAuthorForViewer =
-      c.isPrivate && user.role === "MESS_STAFF" && c.authorId !== user.id;
+    const maskAuthorForViewer = c.isPrivate && c.authorId !== user.id;
 
     const sanitizedEvents = events.map((ev) => ({
       id: ev.id,

@@ -84,11 +84,12 @@ export async function GET() {
       }),
     ]);
 
-    const unitLookup = new Map(
-      facilities.flatMap((f) =>
-        f.units.map((u) => [u.id, `${f.name} · ${u.name}`] as const)
-      )
-    );
+    const unitCodeLookup = new Map<string, string>();
+    for (const s of upcomingSportsSlots) {
+      if (s.checkInCode && !unitCodeLookup.has(s.resourceId)) {
+        unitCodeLookup.set(s.resourceId, s.checkInCode);
+      }
+    }
 
     return NextResponse.json({
       demoMode: DEMO_MODE,
@@ -99,16 +100,14 @@ export async function GET() {
       users,
       sportsSlots: upcomingSportsSlots,
       mealSlots,
-      venueCodes: upcomingSportsSlots
-        .filter((s) => s.checkInCode)
-        .map((s) => ({
-          id: s.id,
-          label: s.label,
-          date: s.date,
-          startsAt: s.startsAt,
-          venue: unitLookup.get(s.resourceId) ?? s.label,
-          checkInCode: s.checkInCode,
-        })),
+      venueCodes: facilities.flatMap((f) =>
+        f.units.map((u) => ({
+          id: u.id,
+          venue: `${f.name} · ${u.name}`,
+          sport: f.sport,
+          checkInCode: unitCodeLookup.get(u.id) ?? null,
+        }))
+      ),
       blockedStudents: activeBlocks,
       auditLogs,
     });
@@ -116,6 +115,71 @@ export async function GET() {
     return handleApiError(err);
   }
 }
+
+const ROOM_NO_RE = /^[A-Za-z0-9][A-Za-z0-9\-/ ]{0,19}$/;
+const PHONE_FORMAT_RE = /^\+?[0-9][0-9\s\-()]{8,19}$/;
+
+function isValidPhone(val: string): boolean {
+  if (!PHONE_FORMAT_RE.test(val)) return false;
+  const digits = val.replace(/\D/g, "");
+  return digits.length >= 10 && digits.length <= 15;
+}
+
+const createUserSchema = z
+  .object({
+    action: z.literal("createUser"),
+    name: z.string().trim().min(2).max(100),
+    email: z.string().trim().email(),
+    role: z.enum(ROLES),
+    password: z.string().min(8).max(100),
+    hostelId: z.string().optional().nullable(),
+    messId: z.string().optional().nullable(),
+    roomNo: z.string().trim().max(20).optional().nullable(),
+    rollNo: z.string().trim().max(30).optional().nullable(),
+    parentMobile: z.string().trim().max(24).optional().nullable(),
+    phone: z.string().trim().max(24).optional().nullable(),
+  })
+  .superRefine((data, ctx) => {
+    const room = data.roomNo?.trim() ?? "";
+    const parentMobile = data.parentMobile?.trim() ?? "";
+    const phone = data.phone?.trim() ?? "";
+
+    if (data.role === "STUDENT" && !room) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["roomNo"],
+        message: "Room number is required for students",
+      });
+    } else if (room && !ROOM_NO_RE.test(room)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["roomNo"],
+        message: "Enter a valid room number (letters, numbers, -, /)",
+      });
+    }
+
+    if (data.role === "STUDENT" && !parentMobile) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["parentMobile"],
+        message: "Parent mobile number is required for students",
+      });
+    } else if (parentMobile && !isValidPhone(parentMobile)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["parentMobile"],
+        message: "Enter a valid parent mobile number (10-15 digits)",
+      });
+    }
+
+    if (phone && !isValidPhone(phone)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["phone"],
+        message: "Enter a valid phone number (10-15 digits)",
+      });
+    }
+  });
 
 const actionSchema = z.discriminatedUnion("action", [
   z.object({
@@ -173,10 +237,10 @@ const actionSchema = z.discriminatedUnion("action", [
     password: z.string().min(8).max(100),
     hostelId: z.string().optional().nullable(),
     messId: z.string().optional().nullable(),
-    roomNo: z.string().max(20).optional().nullable(),
-    rollNo: z.string().max(30).optional().nullable(),
-    parentMobile: z.string().max(20).optional().nullable(),
-    phone: z.string().max(20).optional().nullable(),
+    roomNo: z.string().trim().max(20).optional().nullable(),
+    rollNo: z.string().trim().max(30).optional().nullable(),
+    parentMobile: z.string().trim().max(24).optional().nullable(),
+    phone: z.string().trim().max(24).optional().nullable(),
   }),
   z.object({
     action: z.literal("updateUserAccount"),
@@ -409,6 +473,7 @@ export async function POST(req: NextRequest) {
       }
 
       case "createUser": {
+        createUserSchema.parse(body);
         const email = body.email.toLowerCase();
         const [emailTaken, rollTaken] = await Promise.all([
           prisma.user.findUnique({ where: { email }, select: { id: true } }),

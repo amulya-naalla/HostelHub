@@ -34,12 +34,20 @@ interface AdminData {
   }[];
   sportsSlots: { id: string; label: string | null; date: string | null; startsAt: string; blocked: boolean; blockReason: string | null }[];
   mealSlots: { id: string; resourceId: string; label: string | null; date: string | null; capacity: number; bookedCount: number; blocked: boolean }[];
-  venueCodes: { id: string; label: string | null; date: string | null; startsAt: string; venue: string | null; checkInCode: string | null }[];
+  venueCodes: { id: string; venue: string; sport: string; checkInCode: string | null }[];
   blockedStudents: { id: string; name: string; email: string; sportsBlockedUntil: string }[];
   auditLogs: { id: string; action: string; entityType: string; reason: string | null; at: string; actor: { name: string; role: string } }[];
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const ROOM_NO_RE = /^[A-Za-z0-9][A-Za-z0-9\-/ ]{0,19}$/;
+const PHONE_FORMAT_RE = /^\+?[0-9][0-9\s\-()]{8,19}$/;
+
+function isValidPhone(val: string): boolean {
+  if (!PHONE_FORMAT_RE.test(val)) return false;
+  const digits = val.replace(/\D/g, "");
+  return digits.length >= 10 && digits.length <= 15;
+}
 
 function parseIntInRange(raw: string, min: number, max: number): number | null {
   const trimmed = raw.trim();
@@ -63,7 +71,14 @@ export default function AdminPage() {
 
   // User management
   const [nu, setNu] = useState({ name: "", email: "", role: "STUDENT", password: "", hostelId: "", messId: "", roomNo: "", rollNo: "", parentMobile: "", phone: "" });
-  const [nuErrors, setNuErrors] = useState<{ name?: string; email?: string; password?: string }>({});
+  const [nuErrors, setNuErrors] = useState<{
+    name?: string;
+    email?: string;
+    password?: string;
+    roomNo?: string;
+    parentMobile?: string;
+    phone?: string;
+  }>({});
   const [editUserId, setEditUserId] = useState<string | null>(null);
   const [eu, setEu] = useState({ hostelId: "", messId: "", roomNo: "", rollNo: "", parentMobile: "", photoUrl: "" });
   const [resetUserId, setResetUserId] = useState<string | null>(null);
@@ -164,7 +179,14 @@ export default function AdminPage() {
 
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
-    const errs: { name?: string; email?: string; password?: string } = {};
+    const errs: {
+      name?: string;
+      email?: string;
+      password?: string;
+      roomNo?: string;
+      parentMobile?: string;
+      phone?: string;
+    } = {};
     if (nu.name.trim().length < 2) {
       errs.name = "Full name must be at least 2 characters.";
     }
@@ -181,9 +203,36 @@ export default function AdminPage() {
       errs.password = "Password must be at most 100 characters.";
     }
 
+    const room = nu.roomNo.trim();
+    const parentMobile = nu.parentMobile.trim();
+    const phone = nu.phone.trim();
+
+    if (nu.role === "STUDENT" && !room) {
+      errs.roomNo = "Room number is required for students.";
+    } else if (room && !ROOM_NO_RE.test(room)) {
+      errs.roomNo = "Enter a valid room number (letters, numbers, -, /).";
+    }
+
+    if (nu.role === "STUDENT" && !parentMobile) {
+      errs.parentMobile = "Parent mobile number is required for students.";
+    } else if (parentMobile && !isValidPhone(parentMobile)) {
+      errs.parentMobile = "Enter a valid parent mobile number (10-15 digits).";
+    }
+
+    if (phone && !isValidPhone(phone)) {
+      errs.phone = "Enter a valid phone number (10-15 digits).";
+    }
+
     setNuErrors(errs);
     if (Object.keys(errs).length > 0) {
-      const firstMsg = errs.name || errs.email || errs.password || "Please fix the highlighted fields.";
+      const firstMsg =
+        errs.name ||
+        errs.email ||
+        errs.password ||
+        errs.roomNo ||
+        errs.parentMobile ||
+        errs.phone ||
+        "Please fix the highlighted fields.";
       setSecError("createUser", firstMsg);
       return;
     }
@@ -598,10 +647,48 @@ export default function AdminPage() {
                 <option value="">Mess…</option>
                 {data.messes.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
               </select>
-              <Input placeholder="Room no" value={nu.roomNo} onChange={(e) => setNu((p) => ({ ...p, roomNo: e.target.value }))} className="h-8 text-xs" />
+              <div className="space-y-1">
+                <Input
+                  placeholder={nu.role === "STUDENT" ? "Room no (required)" : "Room no (optional)"}
+                  value={nu.roomNo}
+                  onChange={(e) => {
+                    setNu((p) => ({ ...p, roomNo: e.target.value }));
+                    if (nuErrors.roomNo) setNuErrors((p) => ({ ...p, roomNo: undefined }));
+                  }}
+                  aria-invalid={Boolean(nuErrors.roomNo)}
+                  className={`h-8 text-xs ${nuErrors.roomNo ? "border-sos" : ""}`}
+                />
+                {nuErrors.roomNo && <p className="text-[11px] text-sos">{nuErrors.roomNo}</p>}
+              </div>
               <Input placeholder="Roll no" value={nu.rollNo} onChange={(e) => setNu((p) => ({ ...p, rollNo: e.target.value }))} className="h-8 text-xs" />
-              <Input placeholder="Parent mobile" value={nu.parentMobile} onChange={(e) => setNu((p) => ({ ...p, parentMobile: e.target.value }))} className="h-8 text-xs" />
-              <Input placeholder="Phone" value={nu.phone ?? ""} onChange={(e) => setNu((p) => ({ ...p, phone: e.target.value }))} className="h-8 text-xs" />
+              <div className="space-y-1">
+                <Input
+                  placeholder={nu.role === "STUDENT" ? "Parent mobile (10-15 digits)" : "Parent mobile (optional)"}
+                  type="tel"
+                  value={nu.parentMobile}
+                  onChange={(e) => {
+                    setNu((p) => ({ ...p, parentMobile: e.target.value }));
+                    if (nuErrors.parentMobile) setNuErrors((p) => ({ ...p, parentMobile: undefined }));
+                  }}
+                  aria-invalid={Boolean(nuErrors.parentMobile)}
+                  className={`h-8 text-xs ${nuErrors.parentMobile ? "border-sos" : ""}`}
+                />
+                {nuErrors.parentMobile && <p className="text-[11px] text-sos">{nuErrors.parentMobile}</p>}
+              </div>
+              <div className="space-y-1">
+                <Input
+                  placeholder="Phone (10-15 digits, optional)"
+                  type="tel"
+                  value={nu.phone ?? ""}
+                  onChange={(e) => {
+                    setNu((p) => ({ ...p, phone: e.target.value }));
+                    if (nuErrors.phone) setNuErrors((p) => ({ ...p, phone: undefined }));
+                  }}
+                  aria-invalid={Boolean(nuErrors.phone)}
+                  className={`h-8 text-xs ${nuErrors.phone ? "border-sos" : ""}`}
+                />
+                {nuErrors.phone && <p className="text-[11px] text-sos">{nuErrors.phone}</p>}
+              </div>
             </div>
             <Button type="submit" size="sm">
               Add user
@@ -783,27 +870,25 @@ export default function AdminPage() {
         </CardContent>
       </Card>
 
-      {/* Venue check-in codes */}
+      {/* Venue check-in codes (1 code per court / venue) */}
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="text-base">Venue Check-In Codes</CardTitle>
           <CardDescription>
-            Display these codes at each venue. Students enter them to check in. Codes are never shown in the student app.
+            One check-in code per court or facility. Display these at each venue; codes are never shown in the student app.
           </CardDescription>
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-            {data.venueCodes
-              .filter((v) => v.date === new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }))
-              .map((v) => (
-                <div key={v.id} className="rounded-lg border bg-muted/40 p-3 text-center">
-                  <p className="truncate text-xs font-semibold">{v.venue ?? v.label}</p>
-                  <p className="font-mono text-lg font-bold tracking-widest">{v.checkInCode}</p>
-                  <p className="text-[11px] text-muted-foreground">
-                    {formatIstDateTime(v.startsAt)} IST
-                  </p>
-                </div>
-              ))}
+            {data.venueCodes.map((v) => (
+              <div key={v.id} className="rounded-lg border bg-muted/40 p-3 text-center">
+                <p className="truncate text-xs font-semibold">{v.venue}</p>
+                <p className="mt-1 font-mono text-lg font-bold tracking-widest">
+                  {v.checkInCode ?? "—"}
+                </p>
+                <p className="text-[11px] text-muted-foreground">{v.sport}</p>
+              </div>
+            ))}
           </div>
           {data.demoMode && (
             <p className="mt-2 text-xs text-muted-foreground">

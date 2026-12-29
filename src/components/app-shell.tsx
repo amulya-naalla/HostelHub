@@ -222,7 +222,7 @@ export function AppShell({
       <RoleGuard role={user.role} />
 
       {/* Top Header (DESIGN.md section 6) */}
-      <header className="no-print sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur-sm">
+      <header className="no-print sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur-sm">
         <div className="mx-auto flex w-full max-w-[1440px] flex-nowrap items-center justify-between gap-2 px-3 py-3 sm:gap-4 sm:px-4 lg:px-12 lg:py-3.5">
           {/* Left: HostelHub wordmark only (no letter tile) */}
           <Link
@@ -309,7 +309,7 @@ export function AppShell({
       {/* Phone Bottom Navigation Bar */}
       <nav
         aria-label="Mobile navigation"
-        className="no-print fixed bottom-0 left-0 right-0 z-30 border-t border-border bg-background/95 backdrop-blur-sm lg:hidden"
+        className="no-print fixed bottom-0 left-0 right-0 z-40 border-t border-border bg-background/95 backdrop-blur-sm lg:hidden"
       >
         <div
           className="mx-auto grid max-w-[1440px] px-1"

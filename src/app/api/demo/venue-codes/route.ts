@@ -1,38 +1,47 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { DEMO_MODE } from "@/lib/constants";
-import { getIstDateString } from "@/lib/time";
 import { runScheduledChecks } from "@/lib/rules";
 
-// Venue display simulator — shows today's check-in codes like the screen at each venue.
+// Venue display simulator — shows 1 check-in code per court/venue (like a plaque at each court).
 // DEMO_MODE only; codes are never exposed to students in the real app.
 export async function GET() {
   if (!DEMO_MODE) {
     return NextResponse.json({ error: "Venue display is disabled" }, { status: 404 });
   }
   await runScheduledChecks();
-  const today = getIstDateString();
-  const slots = await prisma.slot.findMany({
-    where: { kind: "SPORT", date: today },
+
+  const facilities = await prisma.facility.findMany({
+    include: { units: { where: { active: true }, orderBy: { name: "asc" } } },
+    orderBy: { name: "asc" },
+  });
+
+  const unitIds = facilities.flatMap((f) => f.units.map((u) => u.id));
+  const codeRows = await prisma.slot.findMany({
+    where: {
+      kind: "SPORT",
+      resourceId: { in: unitIds },
+      checkInCode: { not: null },
+    },
+    select: { resourceId: true, checkInCode: true },
     orderBy: { startsAt: "asc" },
   });
-  const units = await prisma.facilityUnit.findMany({
-    where: { id: { in: [...new Set(slots.map((s) => s.resourceId))] } },
-    include: { facility: { select: { name: true, sport: true } } },
-  });
-  const unitMap = new Map(units.map((u) => [u.id, u]));
+
+  const unitCodeMap = new Map<string, string>();
+  for (const row of codeRows) {
+    if (row.checkInCode && !unitCodeMap.has(row.resourceId)) {
+      unitCodeMap.set(row.resourceId, row.checkInCode);
+    }
+  }
+
   return NextResponse.json({
-    date: today,
-    slots: slots.map((s) => {
-      const u = unitMap.get(s.resourceId);
-      return {
-        id: s.id,
-        venue: u ? `${u.facility.name} · ${u.name}` : s.resourceId,
-        sport: u?.facility.sport ?? null,
-        label: s.label,
-        startsAt: s.startsAt,
-        checkInCode: s.checkInCode,
-      };
-    }),
+    venues: facilities.flatMap((f) =>
+      f.units.map((u) => ({
+        id: u.id,
+        venue: `${f.name} · ${u.name}`,
+        sport: f.sport,
+        checkInCode: unitCodeMap.get(u.id) ?? null,
+      }))
+    ),
   });
 }

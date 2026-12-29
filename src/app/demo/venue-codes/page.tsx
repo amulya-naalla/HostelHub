@@ -5,21 +5,17 @@ import Link from "next/link";
 import { ArrowLeft, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { formatIstTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
-interface VenueSlot {
+interface VenueCode {
   id: string;
   venue: string;
-  sport: string | null;
-  label: string | null;
-  startsAt: string;
+  sport: string;
   checkInCode: string | null;
 }
 
 export default function DemoVenueCodesPage() {
-  const [slots, setSlots] = useState<VenueSlot[]>([]);
-  const [date, setDate] = useState("");
+  const [venues, setVenues] = useState<VenueCode[]>([]);
   const [disabled, setDisabled] = useState(false);
 
   const load = async () => {
@@ -31,8 +27,7 @@ export default function DemoVenueCodesPage() {
       }
       if (res.ok) {
         const data = await res.json();
-        setSlots(data.slots || []);
-        setDate(data.date || "");
+        setVenues(data.venues || []);
       }
     } catch {
       // keep last data
@@ -74,32 +69,33 @@ export default function DemoVenueCodesPage() {
       <main className="mx-auto w-full max-w-4xl px-4 py-6">
         <h1 className="font-display text-2xl font-bold">Venue Check-In Codes</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          {date ? `Today (${date}) · ` : ""}Show this screen at each venue. Students enter the code in the app
-          to check in — codes change and are never shown inside the student app.
+          One check-in code per court or facility. Show this screen at each venue — students enter the code in the app to check in.
         </p>
 
         {disabled ? (
           <p className="mt-6 rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
             Venue display is only available in demo mode.
           </p>
-        ) : slots.length === 0 ? (
+        ) : venues.length === 0 ? (
           <p className="mt-6 rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-            No sports slots scheduled today.
+            No active sports venues found.
           </p>
         ) : (
           <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            {slots.map((s) => (
+            {venues.map((v) => (
               <div
-                key={s.id}
+                key={v.id}
                 className={cn(
                   "rounded-2xl border bg-card p-4 text-center shadow-sm",
-                  !s.checkInCode && "opacity-50"
+                  !v.checkInCode && "opacity-50"
                 )}
               >
-                <p className="truncate text-xs font-semibold text-muted-foreground">{s.venue}</p>
-                <p className="mt-0.5 text-sm font-bold">{formatIstTime(s.startsAt)}</p>
-                {s.checkInCode ? (
-                  <p className="mt-2 font-mono text-3xl font-bold tracking-[0.3em]">{s.checkInCode}</p>
+                <p className="truncate text-xs font-semibold text-muted-foreground">{v.venue}</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">{v.sport}</p>
+                {v.checkInCode ? (
+                  <p className="mt-2 font-mono text-3xl font-bold tracking-[0.22em]">
+                    {v.checkInCode}
+                  </p>
                 ) : (
                   <p className="mt-2 text-sm text-muted-foreground">No code</p>
                 )}

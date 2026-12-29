@@ -208,7 +208,7 @@ export function WindowMatrix({
 }) {
   return (
     <div className={cn("space-y-3", className)}>
-      <div className="overflow-x-auto rounded-xl border-y-[5px] border-window-sill bg-window-wall">
+      <div className="isolate overflow-x-auto rounded-xl border-y-[5px] border-window-sill bg-window-wall">
         <table className="w-full min-w-max border-collapse text-left">
           <thead>
             <tr className="border-b border-window-sill">

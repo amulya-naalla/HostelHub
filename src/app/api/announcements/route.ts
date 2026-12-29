@@ -31,14 +31,7 @@ export async function GET() {
       take: 60,
     });
 
-    const isStaff = ["WARDEN", "SECURITY", "ADMIN"].includes(user.role);
-    const hostels =
-      user.role === "SECURITY" || user.role === "ADMIN"
-        ? await prisma.hostel.findMany({
-            orderBy: { name: "asc" },
-            select: { id: true, name: true },
-          })
-        : undefined;
+    const isStaff = ["WARDEN", "ADMIN"].includes(user.role);
 
     return NextResponse.json({
       announcements: rows.map((a) => ({
@@ -55,11 +48,10 @@ export async function GET() {
         readCount: isStaff ? a.reads.length : undefined,
         canPin:
           user.role === "ADMIN" ||
-          (user.role === "WARDEN" && (a.authorId === user.id || (user.hostelId !== null && a.hostelId === user.hostelId))) ||
-          (user.role === "SECURITY" && a.authorId === user.id),
+          (user.role === "WARDEN" &&
+            (a.authorId === user.id || (user.hostelId !== null && a.hostelId === user.hostelId))),
       })),
       unreadCount: rows.filter((a) => !a.reads.some((r) => r.userId === user.id)).length,
-      ...(hostels ? { hostels } : {}),
     });
   } catch (err) {
     return handleApiError(err);
@@ -77,15 +69,12 @@ const createSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
-    const user = await requireApiRole(["WARDEN", "SECURITY", "ADMIN"]);
+    const user = await requireApiRole(["WARDEN", "ADMIN"]);
     const body = createSchema.parse(await req.json());
 
-    // Warden may only post to their own hostel; security may post ALL or HOSTEL; admin may use any scope.
+    // Warden may only post to their own hostel; admin may use any scope.
     if (user.role === "WARDEN" && body.scope !== "HOSTEL") {
       throw new AppError(403, "Wardens can only post hostel announcements for their own hostel");
-    }
-    if (user.role === "SECURITY" && body.scope === "MESS") {
-      throw new AppError(403, "Security can only post campus-wide or hostel announcements");
     }
 
     let hostelId = body.hostelId || null;

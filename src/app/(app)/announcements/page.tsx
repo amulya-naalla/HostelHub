@@ -53,7 +53,6 @@ export default function AnnouncementsPage() {
       if (aRes.ok) {
         const data = await aRes.json();
         const list: AnnRow[] = data.announcements || [];
-        if (data.hostels) setHostels(data.hostels);
         // Opening the list records every visible announcement as read.
         const unreadIds = new Set(list.filter((a) => !a.read).map((a) => a.id));
         unreadIds.forEach((aid) => {
@@ -76,7 +75,7 @@ export default function AnnouncementsPage() {
     load();
   }, []);
 
-  const canPost = role === "WARDEN" || role === "SECURITY" || role === "ADMIN";
+  const canPost = role === "WARDEN" || role === "ADMIN";
 
   // Admin needs hostel/mess pickers for scoped posts
   useEffect(() => {
@@ -96,7 +95,7 @@ export default function AnnouncementsPage() {
   const createAnn = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (effectiveScope === "HOSTEL" && (role === "ADMIN" || role === "SECURITY") && !scopeHostelId) {
+    if (effectiveScope === "HOSTEL" && role === "ADMIN" && !scopeHostelId) {
       setError("Please select a hostel for this announcement.");
       return;
     }
@@ -205,7 +204,7 @@ export default function AnnouncementsPage() {
                   onChange={(e) => setScope(e.target.value as "ALL" | "HOSTEL" | "MESS")}
                   className="flex min-h-[44px] w-full rounded-lg border border-border-strong bg-background px-3.5 text-sm text-foreground"
                 >
-                  {(role === "ADMIN" || role === "SECURITY") && <option value="ALL">All residents</option>}
+                  {role === "ADMIN" && <option value="ALL">All residents</option>}
                   <option value="HOSTEL">{role === "WARDEN" ? "My hostel" : "Hostel"}</option>
                   {role === "ADMIN" && <option value="MESS">Mess</option>}
                 </select>
@@ -214,13 +213,8 @@ export default function AnnouncementsPage() {
                     Wardens can only post to their own hostel.
                   </p>
                 )}
-                {role === "SECURITY" && (
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Security can post campus-wide or hostel announcements.
-                  </p>
-                )}
               </div>
-              {effectiveScope === "HOSTEL" && (role === "ADMIN" || role === "SECURITY") && (
+              {effectiveScope === "HOSTEL" && role === "ADMIN" && (
                 <div className="space-y-1.5">
                   <Label htmlFor="ann-hostel">Hostel</Label>
                   <select

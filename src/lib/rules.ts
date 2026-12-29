@@ -299,6 +299,13 @@ export async function runScheduledChecks(now: Date = new Date()) {
   for (let d = 0; d <= 4; d++) {
     const dateStr = addDaysToDateString(getIstDateString(now), d);
     for (const unit of activeUnits) {
+      const existingCodeRow = await prisma.slot.findFirst({
+        where: { kind: "SPORT", resourceId: unit.id, checkInCode: { not: null } },
+        select: { checkInCode: true },
+        orderBy: { startsAt: "asc" },
+      });
+      const unitCode = existingCodeRow?.checkInCode ?? generateShortCode(6);
+
       const existing = await prisma.slot.count({
         where: { kind: "SPORT", resourceId: unit.id, date: dateStr },
       });
@@ -312,7 +319,7 @@ export async function runScheduledChecks(now: Date = new Date()) {
           startsAt: istToUtc(dateStr, h, 0),
           endsAt: istToUtc(dateStr, h + 1, 0),
           capacity: unit.facility.capacityPerUnit,
-          checkInCode: generateShortCode(6),
+          checkInCode: unitCode,
         })),
       });
     }
