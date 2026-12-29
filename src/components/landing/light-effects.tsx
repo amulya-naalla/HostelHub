@@ -31,8 +31,8 @@ export function DustOverlay({
     let h = 0;
 
     const resize = () => {
-      w = canvas.width = window.innerWidth;
-      h = canvas.height = window.innerHeight;
+      w = canvas.width = Math.max(1, canvas.clientWidth || document.documentElement.clientWidth);
+      h = canvas.height = Math.max(1, canvas.clientHeight || window.innerHeight);
     };
     resize();
     window.addEventListener("resize", resize, { passive: true });
@@ -78,7 +78,7 @@ export function DustOverlay({
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className={`pointer-events-none fixed inset-0 z-[5] h-full w-full transition-opacity duration-500 ${
+      className={`pointer-events-none absolute inset-0 z-[5] h-full w-full transition-opacity duration-500 ${
         active ? "opacity-100" : "opacity-0"
       }`}
     />
@@ -98,7 +98,7 @@ export function NightWindowPulse({
 }) {
   if (!active || reducedMotion) return null;
   return (
-    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[4]">
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[4]">
       <div
         className="absolute h-36 w-36 -translate-x-1/2 -translate-y-1/2 rounded-full animate-pulse"
         style={{

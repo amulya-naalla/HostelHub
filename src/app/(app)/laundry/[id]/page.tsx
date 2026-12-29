@@ -95,17 +95,25 @@ export default function LaundryDetailPage() {
 
   const act = async (payload: Record<string, unknown>) => {
     setError(null);
-    const res = await fetch(`/api/laundry/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const json = await res.json();
-    if (!res.ok) {
-      setError(json.error || "Action failed.");
+    if (payload.action === "setDelay" && !String(payload.delayReason ?? "").trim()) {
+      setError("Please enter a delay reason before flagging a delay.");
       return;
     }
-    await load();
+    try {
+      const res = await fetch(`/api/laundry/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(json.error || "Action failed.");
+        return;
+      }
+      await load();
+    } catch {
+      setError("Could not reach the server. Please try again.");
+    }
   };
 
   if (loading) return <LoadingState label="Loading laundry order…" />;

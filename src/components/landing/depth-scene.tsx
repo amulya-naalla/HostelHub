@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 
 export interface StageSceneConfig {
   key: string;
@@ -90,7 +90,9 @@ const FRAGMENT_SHADER = `
       col += vec3(0.79, 0.16, 0.18) * halo * pulse * uRedPulse * 0.85;
     }
 
-    vec2 vg = vUv - 0.5;
+    // Screen-space vignette prevents a dark sliding seam where two planes meet
+    vec2 screenUv = gl_FragCoord.xy / max(uResolution, vec2(1.0));
+    vec2 vg = screenUv - 0.5;
     col *= 1.0 - dot(vg, vg) * 0.18;
 
     gl_FragColor = vec4(col, 1.0);
@@ -153,17 +155,19 @@ function uploadTexture(gl: WebGLRenderingContext, img: HTMLImageElement): WebGLT
  * shader compilation + first-frame pixel output, and leaves the instant <img>
  * stack visible if WebGL is unavailable, still loading, or reports any error.
  */
-export function CampusDepthStage({
+export const CampusDepthStage = memo(function CampusDepthStage({
   scenes,
   stageRef,
   pointerRef,
   reducedMotion,
+  renderNowRef,
   onWebglStatus,
 }: {
   scenes: StageSceneConfig[];
   stageRef: React.MutableRefObject<StageState>;
   pointerRef: React.MutableRefObject<{ x: number; y: number }>;
   reducedMotion: boolean;
+  renderNowRef?: React.MutableRefObject<(() => void) | null>;
   onWebglStatus?: (active: boolean) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -268,16 +272,18 @@ export function CampusDepthStage({
 
     let cssW = window.innerWidth;
     let cssH = window.innerHeight;
+    let bufW = 1;
+    let bufH = 1;
     const resize = () => {
       const parent = canvas.parentElement;
-      cssW = Math.max(1, parent?.clientWidth || window.innerWidth);
+      cssW = Math.max(1, parent?.clientWidth || document.documentElement.clientWidth);
       cssH = Math.max(1, parent?.clientHeight || window.innerHeight);
       const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      const targetW = Math.round(cssW * dpr);
-      const targetH = Math.round(cssH * dpr);
-      if (canvas.width !== targetW || canvas.height !== targetH) {
-        canvas.width = targetW;
-        canvas.height = targetH;
+      bufW = Math.round(cssW * dpr);
+      bufH = Math.round(cssH * dpr);
+      if (canvas.width !== bufW || canvas.height !== bufH) {
+        canvas.width = bufW;
+        canvas.height = bufH;
       }
       gl.viewport(0, 0, canvas.width, canvas.height);
     };
@@ -293,11 +299,13 @@ export function CampusDepthStage({
     let elapsed = 0;
     let lastNow = performance.now();
     let raf = 0;
+    let needsDraw = true;
 
     const disableStage = () => {
       failed = true;
       showing = false;
       canvas.style.opacity = "0";
+      if (renderNowRef) renderNowRef.current = null;
       statusCbRef.current?.(false);
     };
 
@@ -323,7 +331,7 @@ export function CampusDepthStage({
 
       gl.uniform1f(loc.uOffsetX, offsetX);
       gl.uniform2f(loc.uPointer, smoothedPx, smoothedPy);
-      gl.uniform2f(loc.uResolution, cssW, cssH);
+      gl.uniform2f(loc.uResolution, bufW, bufH);
       gl.uniform1f(loc.uImageAspect, entry.aspect);
       gl.uniform1f(loc.uScale, scale);
       gl.uniform1f(loc.uScroll, smoothedScroll);
@@ -353,22 +361,17 @@ export function CampusDepthStage({
       return false;
     };
 
-    const tick = (now: number) => {
-      raf = requestAnimationFrame(tick);
-      if (cancelled || failed || document.hidden || stageRef.current.paused) {
-        lastNow = now;
-        return;
-      }
-
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
-      lastNow = now;
-      elapsed += dt;
+    const drawFrame = (dt: number) => {
+      if (cancelled || failed || document.hidden || stageRef.current.paused) return false;
 
       const st = stageRef.current;
-      const k = 1 - Math.exp(-dt * 8.0);
-      smoothedPx += (pointerRef.current.x - smoothedPx) * k;
-      smoothedPy += (pointerRef.current.y - smoothedPy) * k;
-      smoothedScroll += (st.scroll - smoothedScroll) * k;
+      const k = 1 - Math.exp(-dt * 10.0);
+      const pxDiff = pointerRef.current.x - smoothedPx;
+      const pyDiff = pointerRef.current.y - smoothedPy;
+      const scDiff = st.scroll - smoothedScroll;
+      smoothedPx += pxDiff * k;
+      smoothedPy += pyDiff * k;
+      smoothedScroll += scDiff * k;
 
       const needB = st.toIdx !== st.fromIdx;
       const aReady = entries[st.fromIdx]?.ready ?? false;
@@ -379,7 +382,7 @@ export function CampusDepthStage({
           showing = false;
           canvas.style.opacity = "0";
         }
-        return;
+        return false;
       }
 
       gl.clearColor(0, 0, 0, 0);
@@ -392,14 +395,14 @@ export function CampusDepthStage({
           showing = false;
           canvas.style.opacity = "0";
         }
-        return;
+        return false;
       }
 
       if (!verified) {
         verified = verifyFirstDraw();
         if (!verified) {
           disableStage();
-          return;
+          return false;
         }
         statusCbRef.current?.(true);
       }
@@ -408,7 +411,56 @@ export function CampusDepthStage({
         showing = true;
         canvas.style.opacity = "1";
       }
+
+      const activeA = scenes[st.fromIdx];
+      const activeB = needB ? scenes[st.toIdx] : null;
+      const hasAmbientAnim =
+        (activeA && (activeA.warmGlow > 0.01 || activeA.redPulse > 0.01)) ||
+        (activeB && (activeB.warmGlow > 0.01 || activeB.redPulse > 0.01));
+      const stillSettling =
+        Math.abs(pxDiff) > 0.0015 || Math.abs(pyDiff) > 0.0015 || Math.abs(scDiff) > 0.0015;
+
+      return Boolean(hasAmbientAnim || stillSettling);
     };
+
+    const tick = (now: number) => {
+      raf = 0;
+      if (cancelled || failed) return;
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
+      lastNow = now;
+      elapsed += dt;
+      needsDraw = false;
+      const keepGoing = drawFrame(dt);
+      if (keepGoing) {
+        raf = requestAnimationFrame(tick);
+      }
+    };
+
+    const wake = () => {
+      if (cancelled || failed) return;
+      needsDraw = true;
+      if (!raf) {
+        lastNow = performance.now();
+        raf = requestAnimationFrame(tick);
+      }
+    };
+
+    // Allows scroll driver to render WebGL synchronously inside its own rAF frame (0-frame lag)
+    const renderSync = () => {
+      if (cancelled || failed || document.hidden || stageRef.current.paused) return;
+      const now = performance.now();
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
+      lastNow = now;
+      elapsed += dt;
+      const keepGoing = drawFrame(dt);
+      if (keepGoing && !raf) {
+        raf = requestAnimationFrame(tick);
+      } else if (!keepGoing && raf && !needsDraw) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
+    };
+    if (renderNowRef) renderNowRef.current = renderSync;
 
     const loadScene = async (idx: number) => {
       const sc = scenes[idx];
@@ -432,29 +484,42 @@ export function CampusDepthStage({
         entry.depthTex = depthTex;
         entry.aspect = colorImg.naturalWidth / colorImg.naturalHeight;
         entry.ready = true;
+        wake();
       } catch (err) {
         console.warn("[CampusDepthStage] texture load failed, using <img>:", err);
       }
     };
 
+    const onResize = () => {
+      resize();
+      renderSync();
+    };
+    const onPointerWake = () => wake();
+
+    const initialIdx = Math.max(0, Math.min(scenes.length - 1, stageRef.current.activeIdx || 0));
     let idleTimer: ReturnType<typeof setTimeout> | null = null;
-    void loadScene(0).then(() => {
+    void loadScene(initialIdx).then(() => {
       if (cancelled || failed) return;
       idleTimer = setTimeout(() => {
-        for (let i = 1; i < scenes.length; i++) {
-          void loadScene(i);
+        for (let i = 0; i < scenes.length; i++) {
+          if (i !== initialIdx) void loadScene(i);
         }
-      }, 120);
+      }, 40);
     });
 
-    window.addEventListener("resize", resize, { passive: true });
-    raf = requestAnimationFrame(tick);
+    window.addEventListener("resize", onResize, { passive: true });
+    window.addEventListener("pointermove", onPointerWake, { passive: true });
+    document.addEventListener("visibilitychange", onPointerWake);
+    wake();
 
     return () => {
       cancelled = true;
       if (idleTimer) clearTimeout(idleTimer);
-      cancelAnimationFrame(raf);
-      window.removeEventListener("resize", resize);
+      if (raf) cancelAnimationFrame(raf);
+      if (renderNowRef) renderNowRef.current = null;
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("pointermove", onPointerWake);
+      document.removeEventListener("visibilitychange", onPointerWake);
       canvas.removeEventListener("webglcontextlost", onContextLost);
       canvas.style.opacity = "0";
       entries.forEach((e) => {
@@ -466,7 +531,7 @@ export function CampusDepthStage({
       gl.deleteShader(vs);
       gl.deleteShader(fs);
     };
-  }, [scenes, stageRef, pointerRef, reducedMotion]);
+  }, [scenes, stageRef, pointerRef, reducedMotion, renderNowRef]);
 
   if (reducedMotion) return null;
 
@@ -474,7 +539,7 @@ export function CampusDepthStage({
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 h-full w-full opacity-0 transition-opacity duration-300"
+      className="pointer-events-none absolute inset-0 h-full w-full opacity-0"
     />
   );
-}
+});

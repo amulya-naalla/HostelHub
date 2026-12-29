@@ -39,33 +39,54 @@ interface AdminData {
   auditLogs: { id: string; action: string; entityType: string; reason: string | null; at: string; actor: { name: string; role: string } }[];
 }
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function parseIntInRange(raw: string, min: number, max: number): number | null {
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const n = Number(trimmed);
+  if (!Number.isInteger(n) || n < min || n > max) return null;
+  return n;
+}
+
 export default function AdminPage() {
   const [data, setData] = useState<AdminData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [sectionErrors, setSectionErrors] = useState<Record<string, string | null>>({});
   const [csv, setCsv] = useState("name,email,role,hostel,roomNo,rollNo,parentMobile\n");
   const [settingVals, setSettingVals] = useState<Record<string, string>>({});
-  const [messCaps, setMessCaps] = useState<Record<string, number>>({});
-  const [facCaps, setFacCaps] = useState<Record<string, number>>({});
+  const [messCaps, setMessCaps] = useState<Record<string, string>>({});
+  const [facCaps, setFacCaps] = useState<Record<string, string>>({});
   const [blockReason, setBlockReason] = useState("Maintenance");
 
   // User management
   const [nu, setNu] = useState({ name: "", email: "", role: "STUDENT", password: "", hostelId: "", messId: "", roomNo: "", rollNo: "", parentMobile: "", phone: "" });
+  const [nuErrors, setNuErrors] = useState<{ name?: string; email?: string; password?: string }>({});
   const [editUserId, setEditUserId] = useState<string | null>(null);
   const [eu, setEu] = useState({ hostelId: "", messId: "", roomNo: "", rollNo: "", parentMobile: "", photoUrl: "" });
+  const [resetUserId, setResetUserId] = useState<string | null>(null);
+  const [resetPw, setResetPw] = useState("");
+  const [resetPwError, setResetPwError] = useState<string | null>(null);
+  const [editUserError, setEditUserError] = useState<string | null>(null);
 
   // Meal slot capacity
   const [capMessId, setCapMessId] = useState("");
   const [capMeal, setCapMeal] = useState("LUNCH");
   const [capLabel, setCapLabel] = useState("");
-  const [capValue, setCapValue] = useState(20);
+  const [capValue, setCapValue] = useState("20");
+
+  const setSecError = (key: string, msg: string | null) => {
+    setSectionErrors((prev) => ({ ...prev, [key]: msg }));
+    if (msg) setError(msg);
+  };
 
   const load = async () => {
     setLoading(true);
     try {
       const res = await fetch("/api/admin", { cache: "no-store" });
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(json.error || "Admin access required");
         return;
@@ -74,12 +95,14 @@ export default function AdminPage() {
       const sv: Record<string, string> = {};
       for (const s of json.settings || []) sv[s.key] = s.value;
       setSettingVals(sv);
-      const mc: Record<string, number> = {};
-      for (const m of json.messes || []) mc[m.id] = m.monthlyCapacity;
+      const mc: Record<string, string> = {};
+      for (const m of json.messes || []) mc[m.id] = String(m.monthlyCapacity);
       setMessCaps(mc);
-      const fc: Record<string, number> = {};
-      for (const f of json.facilities || []) fc[f.id] = f.capacityPerUnit;
+      const fc: Record<string, string> = {};
+      for (const f of json.facilities || []) fc[f.id] = String(f.capacityPerUnit);
       setFacCaps(fc);
+    } catch {
+      setError("Could not reach the server. Please refresh.");
     } finally {
       setLoading(false);
     }
@@ -89,35 +112,167 @@ export default function AdminPage() {
     load();
   }, []);
 
-  const post = async (payload: Record<string, unknown>, okMsg: string) => {
+  const post = async (
+    payload: Record<string, unknown>,
+    okMsg: string,
+    sectionKey?: string
+  ): Promise<boolean> => {
     setError(null);
     setNotice(null);
-    const res = await fetch("/api/admin", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const json = await res.json();
-    if (!res.ok) {
-      setError(json.error || "Action failed");
-      return;
+    if (sectionKey) setSectionErrors((prev) => ({ ...prev, [sectionKey]: null }));
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg = json.error || "Action failed";
+        if (sectionKey) setSecError(sectionKey, msg);
+        else setError(msg);
+        return false;
+      }
+      setNotice(okMsg);
+      await load();
+      return true;
+    } catch {
+      const msg = "Could not reach the server. Please try again.";
+      if (sectionKey) setSecError(sectionKey, msg);
+      else setError(msg);
+      return false;
     }
-    setNotice(okMsg);
-    await load();
   };
 
   const resetDemo = async () => {
     if (!window.confirm("Reset all demo data back to the initial seed state?")) return;
     setError(null);
     setNotice(null);
-    const res = await fetch("/api/demo/reset", { method: "POST" });
-    const json = await res.json();
-    if (!res.ok) {
-      setError(json.error || "Reset failed");
+    try {
+      const res = await fetch("/api/demo/reset", { method: "POST" });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(json.error || "Reset failed");
+        return;
+      }
+      setNotice("Demo database reset to initial seeded state.");
+      await load();
+    } catch {
+      setError("Could not reach the server. Please try again.");
+    }
+  };
+
+  const handleCreateUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const errs: { name?: string; email?: string; password?: string } = {};
+    if (nu.name.trim().length < 2) {
+      errs.name = "Full name must be at least 2 characters.";
+    }
+    if (!nu.email.trim()) {
+      errs.email = "Email is required.";
+    } else if (!EMAIL_RE.test(nu.email.trim())) {
+      errs.email = "Please enter a valid email address.";
+    }
+    if (!nu.password) {
+      errs.password = "Password is required (minimum 8 characters).";
+    } else if (nu.password.length < 8) {
+      errs.password = "Password must be at least 8 characters.";
+    } else if (nu.password.length > 100) {
+      errs.password = "Password must be at most 100 characters.";
+    }
+
+    setNuErrors(errs);
+    if (Object.keys(errs).length > 0) {
+      const firstMsg = errs.name || errs.email || errs.password || "Please fix the highlighted fields.";
+      setSecError("createUser", firstMsg);
       return;
     }
-    setNotice("Demo database reset to initial seeded state.");
-    await load();
+
+    const ok = await post(
+      {
+        action: "createUser",
+        name: nu.name.trim(),
+        email: nu.email.trim(),
+        role: nu.role,
+        password: nu.password,
+        hostelId: nu.hostelId || null,
+        messId: nu.messId || null,
+        roomNo: nu.roomNo || null,
+        rollNo: nu.rollNo || null,
+        parentMobile: nu.parentMobile || null,
+        phone: nu.phone || null,
+      },
+      `User ${nu.email.trim()} created.`,
+      "createUser"
+    );
+    if (ok) {
+      setNuErrors({});
+      setNu({ name: "", email: "", role: "STUDENT", password: "", hostelId: "", messId: "", roomNo: "", rollNo: "", parentMobile: "", phone: "" });
+    }
+  };
+
+  const handleResetPassword = async (e: React.FormEvent, userId: string, userName: string) => {
+    e.preventDefault();
+    setResetPwError(null);
+    if (!resetPw) {
+      setResetPwError("New password is required (minimum 8 characters).");
+      return;
+    }
+    if (resetPw.length < 8) {
+      setResetPwError("Password must be at least 8 characters.");
+      return;
+    }
+    if (resetPw.length > 100) {
+      setResetPwError("Password must be at most 100 characters.");
+      return;
+    }
+
+    const ok = await post(
+      { action: "updateUserAccount", userId, newPassword: resetPw, reason: "Password reset by admin" },
+      `Password reset for ${userName}.`,
+      `resetPw:${userId}`
+    );
+    if (ok) {
+      setResetUserId(null);
+      setResetPw("");
+      setResetPwError(null);
+    } else {
+      setResetPwError(null);
+    }
+  };
+
+  const handleImportCsv = async () => {
+    const lines = csv
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const dataLines = lines.filter((l, i) => !(i === 0 && l.toLowerCase().includes("email") && l.toLowerCase().startsWith("name,")));
+    if (csv.trim().length < 5 || dataLines.length === 0) {
+      setSecError("importRoster", "Enter at least one student or staff row below the CSV header.");
+      return;
+    }
+    await post({ action: "importRoster", csv }, "Roster imported.", "importRoster");
+  };
+
+  const handleSaveMealCap = async () => {
+    if (!capMessId) {
+      setSecError("mealCap", "Please select a mess.");
+      return;
+    }
+    if (!capLabel) {
+      setSecError("mealCap", "Please select a meal batch.");
+      return;
+    }
+    const parsed = parseIntInRange(capValue, 1, 2000);
+    if (parsed === null) {
+      setSecError("mealCap", "Capacity must be a whole number between 1 and 2000.");
+      return;
+    }
+    await post(
+      { action: "updateMealSlotCapacity", resourceId: `${capMessId}:${capMeal}`, label: capLabel, capacity: parsed },
+      "Meal slot capacity updated for all upcoming dates.",
+      "mealCap"
+    );
   };
 
   if (loading) return <LoadingState />;
@@ -183,27 +338,35 @@ export default function AdminPage() {
             <CardTitle className="text-base">Mess Capacities</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
+            {sectionErrors.messCap && <ErrorBanner message={sectionErrors.messCap} />}
             {data.messes.map((m) => (
               <div key={m.id} className="flex items-center gap-2 text-xs">
                 <span className="flex-1 font-medium">{m.name}</span>
                 <Input
                   type="number"
                   min={1}
-                  value={messCaps[m.id] ?? m.monthlyCapacity}
+                  max={2000}
+                  value={messCaps[m.id] ?? String(m.monthlyCapacity)}
                   onChange={(e) =>
-                    setMessCaps((p) => ({ ...p, [m.id]: Number(e.target.value) || 1 }))
+                    setMessCaps((p) => ({ ...p, [m.id]: e.target.value }))
                   }
                   className="h-8 w-20 text-xs"
                 />
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={() =>
+                  onClick={() => {
+                    const parsed = parseIntInRange(messCaps[m.id] ?? "", 1, 2000);
+                    if (parsed === null) {
+                      setSecError("messCap", `${m.name}: capacity must be a whole number between 1 and 2000.`);
+                      return;
+                    }
                     post(
-                      { action: "updateMessCapacity", messId: m.id, monthlyCapacity: messCaps[m.id] },
-                      `${m.name} capacity updated.`
-                    )
-                  }
+                      { action: "updateMessCapacity", messId: m.id, monthlyCapacity: parsed },
+                      `${m.name} capacity updated.`,
+                      "messCap"
+                    );
+                  }}
                 >
                   <Save className="h-3.5 w-3.5" />
                 </Button>
@@ -217,27 +380,35 @@ export default function AdminPage() {
             <CardTitle className="text-base">Sports Capacities</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
+            {sectionErrors.facCap && <ErrorBanner message={sectionErrors.facCap} />}
             {data.facilities.map((f) => (
               <div key={f.id} className="flex items-center gap-2 text-xs">
-                <span className="flex-1 font-medium truncate">{f.name}</span>
+                <span className="flex-1 truncate font-medium">{f.name}</span>
                 <Input
                   type="number"
                   min={1}
-                  value={facCaps[f.id] ?? f.capacityPerUnit}
+                  max={500}
+                  value={facCaps[f.id] ?? String(f.capacityPerUnit)}
                   onChange={(e) =>
-                    setFacCaps((p) => ({ ...p, [f.id]: Number(e.target.value) || 1 }))
+                    setFacCaps((p) => ({ ...p, [f.id]: e.target.value }))
                   }
                   className="h-8 w-20 text-xs"
                 />
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={() =>
+                  onClick={() => {
+                    const parsed = parseIntInRange(facCaps[f.id] ?? "", 1, 500);
+                    if (parsed === null) {
+                      setSecError("facCap", `${f.name}: capacity must be a whole number between 1 and 500.`);
+                      return;
+                    }
                     post(
-                      { action: "updateFacilityCapacity", facilityId: f.id, capacityPerUnit: facCaps[f.id] },
-                      `${f.name} capacity updated.`
-                    )
-                  }
+                      { action: "updateFacilityCapacity", facilityId: f.id, capacityPerUnit: parsed },
+                      `${f.name} capacity updated.`,
+                      "facCap"
+                    );
+                  }}
                 >
                   <Save className="h-3.5 w-3.5" />
                 </Button>
@@ -254,8 +425,9 @@ export default function AdminPage() {
           <CardDescription>Blocking notifies affected students and releases their bookings.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-2">
+          {sectionErrors.blockSlot && <ErrorBanner message={sectionErrors.blockSlot} />}
           <Input
-            placeholder="Block reason (e.g., Tournament, Maintenance)"
+            placeholder="Block reason (min 2 chars, e.g., Tournament, Maintenance)"
             value={blockReason}
             onChange={(e) => setBlockReason(e.target.value)}
             className="h-8 text-xs"
@@ -271,14 +443,19 @@ export default function AdminPage() {
                   size="sm"
                   variant={s.blocked ? "outline" : "destructive"}
                   className="h-7 px-2 text-xs"
-                  onClick={() =>
+                  onClick={() => {
+                    if (!s.blocked && blockReason.trim().length < 2) {
+                      setSecError("blockSlot", "Enter a block reason (at least 2 characters).");
+                      return;
+                    }
                     post(
                       s.blocked
                         ? { action: "unblockSlot", slotId: s.id }
-                        : { action: "blockSlot", slotId: s.id, reason: blockReason },
-                      s.blocked ? "Slot unblocked." : "Slot blocked."
-                    )
-                  }
+                        : { action: "blockSlot", slotId: s.id, reason: blockReason.trim() },
+                      s.blocked ? "Slot unblocked." : "Slot blocked.",
+                      "blockSlot"
+                    );
+                  }}
                 >
                   <Ban className="h-3 w-3" /> {s.blocked ? "Unblock" : "Block"}
                 </Button>
@@ -294,6 +471,7 @@ export default function AdminPage() {
           <CardTitle className="text-base">System &amp; Emergency Phone Settings</CardTitle>
         </CardHeader>
         <CardContent className="space-y-2">
+          {sectionErrors.settings && <ErrorBanner message={sectionErrors.settings} />}
           {data.settings.map((s) => (
             <div key={s.key} className="flex flex-col gap-1 border-b pb-2 sm:flex-row sm:items-center sm:justify-between">
               <div className="text-xs">
@@ -309,12 +487,18 @@ export default function AdminPage() {
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={() =>
+                  onClick={() => {
+                    const val = (settingVals[s.key] ?? "").trim();
+                    if (val.length > 200) {
+                      setSecError("settings", `${s.key}: value must be at most 200 characters.`);
+                      return;
+                    }
                     post(
-                      { action: "updateSetting", key: s.key, value: settingVals[s.key] },
-                      `Saved ${s.key}.`
-                    )
-                  }
+                      { action: "updateSetting", key: s.key, value: settingVals[s.key] ?? "" },
+                      `Saved ${s.key}.`,
+                      "settings"
+                    );
+                  }}
                 >
                   <Save className="h-3.5 w-3.5" />
                 </Button>
@@ -333,17 +517,13 @@ export default function AdminPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-2">
+          {sectionErrors.importRoster && <ErrorBanner message={sectionErrors.importRoster} />}
           <Textarea
             value={csv}
             onChange={(e) => setCsv(e.target.value)}
             className="min-h-[100px] font-mono text-xs"
           />
-          <Button
-            size="sm"
-            onClick={() =>
-              post({ action: "importRoster", csv }, "Roster imported.")
-            }
-          >
+          <Button size="sm" onClick={handleImportCsv}>
             <Upload className="h-4 w-4" /> Import CSV
           </Button>
         </CardContent>
@@ -356,54 +536,79 @@ export default function AdminPage() {
           <CardDescription>Create, edit, reset passwords and deactivate accounts. Every action is audit-logged.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <Input placeholder="Full name" value={nu.name} onChange={(e) => setNu((p) => ({ ...p, name: e.target.value }))} className="h-8 text-xs" />
-            <Input placeholder="Email" type="email" value={nu.email} onChange={(e) => setNu((p) => ({ ...p, email: e.target.value }))} className="h-8 text-xs" />
-            <select value={nu.role} onChange={(e) => setNu((p) => ({ ...p, role: e.target.value }))} className="h-8 rounded-md border bg-background px-2 text-xs">
-              {["STUDENT", "WARDEN", "SECURITY", "MESS_STAFF", "LAUNDRY_STAFF", "MAINTENANCE", "ADMIN"].map((r) => (
-                <option key={r} value={r}>{r.replaceAll("_", " ")}</option>
-              ))}
-            </select>
-            <Input placeholder="Temp password (min 8)" value={nu.password} onChange={(e) => setNu((p) => ({ ...p, password: e.target.value }))} className="h-8 text-xs" />
-            <select value={nu.hostelId} onChange={(e) => setNu((p) => ({ ...p, hostelId: e.target.value }))} className="h-8 rounded-md border bg-background px-2 text-xs">
-              <option value="">Hostel…</option>
-              {data.hostels.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
-            </select>
-            <select value={nu.messId} onChange={(e) => setNu((p) => ({ ...p, messId: e.target.value }))} className="h-8 rounded-md border bg-background px-2 text-xs">
-              <option value="">Mess…</option>
-              {data.messes.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-            </select>
-            <Input placeholder="Room no" value={nu.roomNo} onChange={(e) => setNu((p) => ({ ...p, roomNo: e.target.value }))} className="h-8 text-xs" />
-            <Input placeholder="Roll no" value={nu.rollNo} onChange={(e) => setNu((p) => ({ ...p, rollNo: e.target.value }))} className="h-8 text-xs" />
-            <Input placeholder="Parent mobile" value={nu.parentMobile} onChange={(e) => setNu((p) => ({ ...p, parentMobile: e.target.value }))} className="h-8 text-xs" />
-            <Input placeholder="Phone" value={nu.phone ?? ""} onChange={(e) => setNu((p) => ({ ...p, phone: e.target.value }))} className="h-8 text-xs" />
-          </div>
-          <Button
-            size="sm"
-            disabled={!nu.name || !nu.email || nu.password.length < 8}
-            onClick={() =>
-              post(
-                {
-                  action: "createUser",
-                  name: nu.name,
-                  email: nu.email,
-                  role: nu.role,
-                  password: nu.password,
-                  hostelId: nu.hostelId || null,
-                  messId: nu.messId || null,
-                  roomNo: nu.roomNo || null,
-                  rollNo: nu.rollNo || null,
-                  parentMobile: nu.parentMobile || null,
-                  phone: nu.phone || null,
-                },
-                `User ${nu.email} created.`
-              ).then(() => setNu({ name: "", email: "", role: "STUDENT", password: "", hostelId: "", messId: "", roomNo: "", rollNo: "", parentMobile: "", phone: "" }))
-            }
-          >
-            Add user
-          </Button>
+          {sectionErrors.createUser && <ErrorBanner message={sectionErrors.createUser} />}
 
-          <div className="max-h-80 space-y-1.5 overflow-y-auto pt-2">
+          <form noValidate onSubmit={handleCreateUser} className="space-y-2.5">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div className="space-y-1">
+                <Input
+                  placeholder="Full name"
+                  value={nu.name}
+                  onChange={(e) => {
+                    setNu((p) => ({ ...p, name: e.target.value }));
+                    if (nuErrors.name) setNuErrors((p) => ({ ...p, name: undefined }));
+                  }}
+                  aria-invalid={Boolean(nuErrors.name)}
+                  className={`h-8 text-xs ${nuErrors.name ? "border-sos" : ""}`}
+                />
+                {nuErrors.name && <p className="text-[11px] text-sos">{nuErrors.name}</p>}
+              </div>
+              <div className="space-y-1">
+                <Input
+                  placeholder="Email"
+                  type="email"
+                  value={nu.email}
+                  onChange={(e) => {
+                    setNu((p) => ({ ...p, email: e.target.value }));
+                    if (nuErrors.email) setNuErrors((p) => ({ ...p, email: undefined }));
+                  }}
+                  aria-invalid={Boolean(nuErrors.email)}
+                  className={`h-8 text-xs ${nuErrors.email ? "border-sos" : ""}`}
+                />
+                {nuErrors.email && <p className="text-[11px] text-sos">{nuErrors.email}</p>}
+              </div>
+              <select value={nu.role} onChange={(e) => setNu((p) => ({ ...p, role: e.target.value }))} className="h-8 rounded-md border bg-background px-2 text-xs">
+                {["STUDENT", "WARDEN", "SECURITY", "MESS_STAFF", "LAUNDRY_STAFF", "MAINTENANCE", "ADMIN"].map((r) => (
+                  <option key={r} value={r}>{r.replaceAll("_", " ")}</option>
+                ))}
+              </select>
+              <div className="space-y-1">
+                <Input
+                  placeholder="Temp password (min 8)"
+                  type="password"
+                  value={nu.password}
+                  onChange={(e) => {
+                    setNu((p) => ({ ...p, password: e.target.value }));
+                    if (nuErrors.password) setNuErrors((p) => ({ ...p, password: undefined }));
+                  }}
+                  aria-invalid={Boolean(nuErrors.password || (nu.password.length > 0 && nu.password.length < 8))}
+                  className={`h-8 text-xs ${nuErrors.password || (nu.password.length > 0 && nu.password.length < 8) ? "border-sos" : ""}`}
+                />
+                {(nuErrors.password || (nu.password.length > 0 && nu.password.length < 8)) && (
+                  <p className="text-[11px] text-sos">
+                    {nuErrors.password || `Password must be at least 8 characters (${nu.password.length}/8).`}
+                  </p>
+                )}
+              </div>
+              <select value={nu.hostelId} onChange={(e) => setNu((p) => ({ ...p, hostelId: e.target.value }))} className="h-8 rounded-md border bg-background px-2 text-xs">
+                <option value="">Hostel…</option>
+                {data.hostels.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
+              </select>
+              <select value={nu.messId} onChange={(e) => setNu((p) => ({ ...p, messId: e.target.value }))} className="h-8 rounded-md border bg-background px-2 text-xs">
+                <option value="">Mess…</option>
+                {data.messes.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+              </select>
+              <Input placeholder="Room no" value={nu.roomNo} onChange={(e) => setNu((p) => ({ ...p, roomNo: e.target.value }))} className="h-8 text-xs" />
+              <Input placeholder="Roll no" value={nu.rollNo} onChange={(e) => setNu((p) => ({ ...p, rollNo: e.target.value }))} className="h-8 text-xs" />
+              <Input placeholder="Parent mobile" value={nu.parentMobile} onChange={(e) => setNu((p) => ({ ...p, parentMobile: e.target.value }))} className="h-8 text-xs" />
+              <Input placeholder="Phone" value={nu.phone ?? ""} onChange={(e) => setNu((p) => ({ ...p, phone: e.target.value }))} className="h-8 text-xs" />
+            </div>
+            <Button type="submit" size="sm">
+              Add user
+            </Button>
+          </form>
+
+          <div className="max-h-96 space-y-1.5 overflow-y-auto pt-2">
             {data.users.map((u) => (
               <div key={u.id} className="rounded border px-2.5 py-2 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -424,6 +629,8 @@ export default function AdminPage() {
                       variant="outline"
                       className="h-7 px-2 text-xs"
                       onClick={() => {
+                        setEditUserError(null);
+                        setResetUserId(null);
                         setEditUserId(editUserId === u.id ? null : u.id);
                         setEu({
                           hostelId: u.hostelId ?? "",
@@ -442,13 +649,11 @@ export default function AdminPage() {
                       variant="outline"
                       className="h-7 px-2 text-xs"
                       onClick={() => {
-                        const pw = window.prompt(`New password for ${u.email} (min 8 chars):`);
-                        if (pw && pw.length >= 8) {
-                          post(
-                            { action: "updateUserAccount", userId: u.id, newPassword: pw, reason: "Password reset by admin" },
-                            `Password reset for ${u.name}.`
-                          );
-                        }
+                        setEditUserId(null);
+                        setResetPw("");
+                        setResetPwError(null);
+                        setSectionErrors((p) => ({ ...p, [`resetPw:${u.id}`]: null }));
+                        setResetUserId(resetUserId === u.id ? null : u.id);
                       }}
                     >
                       Reset password
@@ -460,7 +665,8 @@ export default function AdminPage() {
                       onClick={() =>
                         post(
                           { action: "updateUserAccount", userId: u.id, isActive: !u.isActive, reason: u.isActive ? "Deactivated by admin" : "Reactivated by admin" },
-                          u.isActive ? `${u.name} deactivated.` : `${u.name} reactivated.`
+                          u.isActive ? `${u.name} deactivated.` : `${u.name} reactivated.`,
+                          `editUser:${u.id}`
                         )
                       }
                     >
@@ -468,42 +674,107 @@ export default function AdminPage() {
                     </Button>
                   </div>
                 </div>
+
+                {resetUserId === u.id && (
+                  <form
+                    noValidate
+                    onSubmit={(e) => handleResetPassword(e, u.id, u.name)}
+                    className="mt-2 space-y-2 border-t pt-2"
+                  >
+                    {(resetPwError || sectionErrors[`resetPw:${u.id}`]) && (
+                      <ErrorBanner message={resetPwError || sectionErrors[`resetPw:${u.id}`] || ""} />
+                    )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Input
+                        type="password"
+                        placeholder={`New password for ${u.email} (min 8 chars)`}
+                        value={resetPw}
+                        onChange={(e) => {
+                          setResetPw(e.target.value);
+                          if (resetPwError) setResetPwError(null);
+                        }}
+                        aria-invalid={Boolean(resetPwError || (resetPw.length > 0 && resetPw.length < 8))}
+                        className={`h-8 min-w-[220px] flex-1 text-xs ${resetPwError || (resetPw.length > 0 && resetPw.length < 8) ? "border-sos" : ""}`}
+                      />
+                      <Button type="submit" size="sm" className="h-8 text-xs">
+                        Save password
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-8 text-xs"
+                        onClick={() => {
+                          setResetUserId(null);
+                          setResetPw("");
+                          setResetPwError(null);
+                        }}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                    {resetPw.length > 0 && resetPw.length < 8 && !resetPwError && (
+                      <p className="text-[11px] text-sos">
+                        Password must be at least 8 characters ({resetPw.length}/8).
+                      </p>
+                    )}
+                  </form>
+                )}
+
                 {editUserId === u.id && (
-                  <div className="mt-2 grid grid-cols-2 gap-2 border-t pt-2 sm:grid-cols-3">
-                    <select value={eu.hostelId} onChange={(e) => setEu((p) => ({ ...p, hostelId: e.target.value }))} className="h-8 rounded-md border bg-background px-2 text-xs">
-                      <option value="">Hostel…</option>
-                      {data.hostels.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
-                    </select>
-                    <select value={eu.messId} onChange={(e) => setEu((p) => ({ ...p, messId: e.target.value }))} className="h-8 rounded-md border bg-background px-2 text-xs">
-                      <option value="">Mess…</option>
-                      {data.messes.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-                    </select>
-                    <Input placeholder="Room no" value={eu.roomNo} onChange={(e) => setEu((p) => ({ ...p, roomNo: e.target.value }))} className="h-8 text-xs" />
-                    <Input placeholder="Roll no" value={eu.rollNo} onChange={(e) => setEu((p) => ({ ...p, rollNo: e.target.value }))} className="h-8 text-xs" />
-                    <Input placeholder="Parent mobile" value={eu.parentMobile} onChange={(e) => setEu((p) => ({ ...p, parentMobile: e.target.value }))} className="h-8 text-xs" />
-                    <Input placeholder="Photo URL" value={eu.photoUrl} onChange={(e) => setEu((p) => ({ ...p, photoUrl: e.target.value }))} className="h-8 text-xs" />
-                    <Button
-                      size="sm"
-                      className="h-8 text-xs"
-                      onClick={() =>
-                        post(
-                          {
-                            action: "updateUserAccount",
-                            userId: u.id,
-                            hostelId: eu.hostelId || null,
-                            messId: eu.messId || null,
-                            roomNo: eu.roomNo || null,
-                            rollNo: eu.rollNo || null,
-                            parentMobile: eu.parentMobile || null,
-                            photoUrl: eu.photoUrl || null,
-                            reason: "Profile edited by admin",
-                          },
-                          `${u.name} updated.`
-                        ).then(() => setEditUserId(null))
-                      }
-                    >
-                      <Save className="h-3.5 w-3.5" /> Save changes
-                    </Button>
+                  <div className="mt-2 space-y-2 border-t pt-2">
+                    {(editUserError || sectionErrors[`editUser:${u.id}`]) && (
+                      <ErrorBanner message={editUserError || sectionErrors[`editUser:${u.id}`] || ""} />
+                    )}
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                      <select value={eu.hostelId} onChange={(e) => setEu((p) => ({ ...p, hostelId: e.target.value }))} className="h-8 rounded-md border bg-background px-2 text-xs">
+                        <option value="">Hostel…</option>
+                        {data.hostels.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
+                      </select>
+                      <select value={eu.messId} onChange={(e) => setEu((p) => ({ ...p, messId: e.target.value }))} className="h-8 rounded-md border bg-background px-2 text-xs">
+                        <option value="">Mess…</option>
+                        {data.messes.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                      </select>
+                      <Input placeholder="Room no" value={eu.roomNo} onChange={(e) => setEu((p) => ({ ...p, roomNo: e.target.value }))} className="h-8 text-xs" />
+                      <Input placeholder="Roll no" value={eu.rollNo} onChange={(e) => setEu((p) => ({ ...p, rollNo: e.target.value }))} className="h-8 text-xs" />
+                      <Input placeholder="Parent mobile" value={eu.parentMobile} onChange={(e) => setEu((p) => ({ ...p, parentMobile: e.target.value }))} className="h-8 text-xs" />
+                      <Input placeholder="Photo URL" value={eu.photoUrl} onChange={(e) => setEu((p) => ({ ...p, photoUrl: e.target.value }))} className="h-8 text-xs" />
+                      <Button
+                        size="sm"
+                        className="h-8 text-xs"
+                        onClick={async () => {
+                          setEditUserError(null);
+                          if (eu.photoUrl && eu.photoUrl.length > 500) {
+                            setEditUserError("Photo URL must be at most 500 characters.");
+                            return;
+                          }
+                          const ok = await post(
+                            {
+                              action: "updateUserAccount",
+                              userId: u.id,
+                              hostelId: eu.hostelId || null,
+                              messId: eu.messId || null,
+                              roomNo: eu.roomNo || null,
+                              rollNo: eu.rollNo || null,
+                              parentMobile: eu.parentMobile || null,
+                              photoUrl: eu.photoUrl || null,
+                              reason: "Profile edited by admin",
+                            },
+                            `${u.name} updated.`,
+                            `editUser:${u.id}`
+                          );
+                          if (ok) setEditUserId(null);
+                        }}
+                      >
+                        <Save className="h-3.5 w-3.5" /> Save changes
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+                {sectionErrors[`editUser:${u.id}`] && editUserId !== u.id && (
+                  <div className="mt-2">
+                    <ErrorBanner message={sectionErrors[`editUser:${u.id}`] || ""} />
                   </div>
                 )}
               </div>
@@ -551,6 +822,7 @@ export default function AdminPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-2">
+          {sectionErrors.mealCap && <ErrorBanner message={sectionErrors.mealCap} />}
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <select value={capMessId} onChange={(e) => { setCapMessId(e.target.value); setCapLabel(""); }} className="h-8 rounded-md border bg-background px-2 text-xs">
               <option value="">Mess…</option>
@@ -567,18 +839,8 @@ export default function AdminPage() {
                   .map((s) => s.label as string)
               )).map((l) => <option key={l} value={l}>{l}</option>)}
             </select>
-            <Input type="number" min={1} value={capValue} onChange={(e) => setCapValue(Number(e.target.value) || 1)} className="h-8 w-20 text-xs" />
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={!capMessId || !capLabel}
-              onClick={() =>
-                post(
-                  { action: "updateMealSlotCapacity", resourceId: `${capMessId}:${capMeal}`, label: capLabel, capacity: capValue },
-                  "Meal slot capacity updated for all upcoming dates."
-                )
-              }
-            >
+            <Input type="number" min={1} max={2000} value={capValue} onChange={(e) => setCapValue(e.target.value)} className="h-8 w-20 text-xs" />
+            <Button size="sm" variant="outline" onClick={handleSaveMealCap}>
               <Save className="h-3.5 w-3.5" /> Save capacity
             </Button>
           </div>

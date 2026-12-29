@@ -242,15 +242,23 @@ export default function ComplaintsPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitting(true);
     setFormError(null);
+    if (title.trim().length < 5) {
+      setFormError("Title must be at least 5 characters.");
+      return;
+    }
+    if (description.trim().length < 10) {
+      setFormError("Description must be at least 10 characters.");
+      return;
+    }
+    setSubmitting(true);
     try {
       const res = await fetch("/api/complaints", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title, category, description, isPrivate, imageUrl, linkedOrderId }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setFormError(data.error || "Could not submit complaint.");
         return;
@@ -262,6 +270,8 @@ export default function ComplaintsPage() {
       setLinkedOrderId(null);
       setShowForm(false);
       await load();
+    } catch {
+      setFormError("Could not reach the server. Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -321,7 +331,7 @@ export default function ComplaintsPage() {
               </button>
             </div>
           )}
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form noValidate onSubmit={handleSubmit} className="space-y-4">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="c-cat">Category</Label>

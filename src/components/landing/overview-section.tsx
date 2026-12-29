@@ -1,17 +1,16 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import Link from "next/link";
 import {
   Shirt,
-  CalendarCheck2,
   Megaphone,
   MessageSquare,
   ArrowRight,
   Pin,
   Clock,
 } from "lucide-react";
-import { SEED_HOSTELS, ROLE_LABELS, type Role } from "@/lib/constants";
+import { ROLE_LABELS, type Role } from "@/lib/constants";
 
 const STAFF_ROLE_LIST: { num: string; role: Role; desc: string }[] = [
   {
@@ -55,17 +54,7 @@ const LAUNDRY_STAGES = [
   "Delivered",
 ];
 
-const SPORTS_CHIPS = [
-  "Squash",
-  "Table tennis",
-  "Cricket",
-  "Football",
-  "Volleyball",
-  "Swimming pool",
-  "Gym",
-];
-
-export function OverviewSection() {
+export const OverviewSection = memo(function OverviewSection() {
   const sectionRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -147,33 +136,33 @@ export function OverviewSection() {
 
           {/* Asymmetric Editorial Bento Grid */}
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-            {/* Laundry — 7 cols */}
-            <div className="ov-reveal flex flex-col justify-between gap-6 rounded-2xl border border-black/8 bg-white p-6 shadow-[0_10px_30px_rgba(20,23,31,0.05)] transition hover:-translate-y-0.5 hover:shadow-[0_18px_40px_rgba(20,23,31,0.09)] sm:p-8 lg:col-span-7">
-              <div className="flex items-start justify-between gap-4">
-                <div className="space-y-2">
+            {/* Laundry — full-width editorial split */}
+            <div className="ov-reveal flex flex-col justify-between gap-6 rounded-2xl border border-black/8 bg-white p-6 shadow-[0_10px_30px_rgba(20,23,31,0.05)] transition hover:-translate-y-0.5 hover:shadow-[0_18px_40px_rgba(20,23,31,0.09)] sm:p-8 lg:col-span-12 lg:flex-row lg:items-center lg:gap-10">
+              <div className="max-w-lg space-y-2.5">
+                <div className="flex items-center gap-3">
                   <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#f3e7e1] text-[#a34427]">
                     <Shirt className="h-5 w-5" />
                   </div>
-                  <h3
-                    className="text-2xl font-bold tracking-tight text-[#14161D]"
-                    style={{ fontFamily: "var(--font-bricolage), system-ui, sans-serif" }}
-                  >
-                    Laundry
-                  </h3>
-                  <p className="max-w-md text-base leading-relaxed text-[#3A3F4B]">
-                    Schedule pickup and delivery slots, pick services and treatments, confirm item counts at pickup, and print receipts.
-                  </p>
+                  <span className="rounded-full border border-black/10 bg-[#f6f4ef] px-3 py-1 text-sm font-semibold text-[#3A3F4B]">
+                    No fees
+                  </span>
                 </div>
-                <span className="hidden rounded-full border border-black/10 bg-[#f6f4ef] px-3 py-1 text-sm font-semibold text-[#3A3F4B] sm:inline-block">
-                  No fees
-                </span>
+                <h3
+                  className="text-2xl font-bold tracking-tight text-[#14161D]"
+                  style={{ fontFamily: "var(--font-bricolage), system-ui, sans-serif" }}
+                >
+                  Laundry
+                </h3>
+                <p className="text-base leading-relaxed text-[#3A3F4B]">
+                  Schedule pickup and delivery slots, pick services and treatments, confirm item counts at pickup, and print receipts.
+                </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-black/6 bg-[#faf8f4] p-4">
+              <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-black/6 bg-[#faf8f4] p-4 sm:p-5 lg:shrink-0 lg:flex-nowrap lg:gap-2">
                 {LAUNDRY_STAGES.map((stage, i) => (
-                  <div key={stage} className="flex items-center gap-2">
+                  <div key={stage} className="flex shrink-0 items-center gap-1.5 lg:gap-2">
                     <span
-                      className={`rounded-full px-3 py-1 text-sm font-semibold ${
+                      className={`whitespace-nowrap rounded-full px-3 py-1 text-sm font-semibold ${
                         i < 3
                           ? "bg-[#14161D] text-white"
                           : i === 3
@@ -184,37 +173,9 @@ export function OverviewSection() {
                       {stage}
                     </span>
                     {i < LAUNDRY_STAGES.length - 1 && (
-                      <span className="h-px w-3 bg-black/20" aria-hidden="true" />
+                      <span className="h-px w-2.5 shrink-0 bg-black/20" aria-hidden="true" />
                     )}
                   </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Sports Booking — 5 cols (crisp architectural charcoal contrast card) */}
-            <div className="ov-reveal flex flex-col justify-between gap-6 rounded-2xl bg-[#161922] p-6 text-white shadow-[0_14px_34px_rgba(20,23,31,0.16)] transition hover:-translate-y-0.5 sm:p-8 lg:col-span-5">
-              <div className="space-y-2">
-                <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-white/10 text-white">
-                  <CalendarCheck2 className="h-5 w-5" />
-                </div>
-                <h3
-                  className="text-2xl font-bold tracking-tight text-white"
-                  style={{ fontFamily: "var(--font-bricolage), system-ui, sans-serif" }}
-                >
-                  Sports booking
-                </h3>
-                <p className="text-base leading-relaxed text-white/75">
-                  One-hour slots up to 3 days ahead, atomic capacity locks against double-booking, and venue check-in codes.
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {SPORTS_CHIPS.map((s) => (
-                  <span
-                    key={s}
-                    className="rounded-lg border border-white/15 bg-white/10 px-2.5 py-1.5 text-sm font-medium text-white/95"
-                  >
-                    {s}
-                  </span>
                 ))}
               </div>
             </div>
@@ -328,62 +289,6 @@ export function OverviewSection() {
           </div>
         </div>
 
-        {/* === AT A GLANCE === */}
-        <div className="space-y-8 border-t border-black/10 pt-20">
-          <div className="ov-reveal max-w-xl space-y-2">
-            <p className="text-sm font-semibold uppercase tracking-[0.18em] text-[#a34427]">
-              At a glance
-            </p>
-            <h2
-              className="text-3xl font-bold leading-[1.06] tracking-[-0.03em] text-[#14161D] sm:text-4xl"
-              style={{ fontFamily: "var(--font-bricolage), system-ui, sans-serif" }}
-            >
-              One login runs the whole campus.
-            </h2>
-          </div>
-
-          <div className="ov-reveal grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <div className="rounded-2xl bg-[#161922] p-6 text-white sm:p-8">
-              <p
-                className="text-4xl font-bold tracking-tight sm:text-5xl"
-                style={{ fontFamily: "var(--font-bricolage), system-ui, sans-serif" }}
-              >
-                {SEED_HOSTELS.length}
-              </p>
-              <p className="mt-2 text-sm font-medium text-white/70">Campus residences</p>
-            </div>
-            <div className="rounded-2xl bg-[#161922] p-6 text-white sm:p-8">
-              <p
-                className="text-4xl font-bold tracking-tight sm:text-5xl"
-                style={{ fontFamily: "var(--font-bricolage), system-ui, sans-serif" }}
-              >
-                {STAFF_ROLE_LIST.length}
-              </p>
-              <p className="mt-2 text-sm font-medium text-white/70">Staff workspaces</p>
-            </div>
-            <div className="rounded-2xl bg-[#161922] p-6 text-white sm:p-8">
-              <p
-                className="text-4xl font-bold tracking-tight sm:text-5xl"
-                style={{ fontFamily: "var(--font-bricolage), system-ui, sans-serif" }}
-              >
-                {SPORTS_CHIPS.length}
-              </p>
-              <p className="mt-2 text-sm font-medium text-white/70">Bookable sports venues</p>
-            </div>
-            <div className="rounded-2xl bg-[#a34427] p-6 text-white sm:p-8">
-              <p
-                className="text-4xl font-bold tracking-tight sm:text-5xl"
-                style={{ fontFamily: "var(--font-bricolage), system-ui, sans-serif" }}
-              >
-                2s
-              </p>
-              <p className="mt-2 text-sm font-medium text-white/85">
-                Hold-to-alert SOS, with 112 always one tap away
-              </p>
-            </div>
-          </div>
-        </div>
-
         {/* === FOOTER === */}
         <footer className="flex flex-col justify-between gap-4 border-t border-black/10 pt-10 text-sm text-[#555B68] sm:flex-row sm:items-center">
           <div className="flex items-center gap-4">
@@ -410,4 +315,4 @@ export function OverviewSection() {
       </div>
     </section>
   );
-}
+});

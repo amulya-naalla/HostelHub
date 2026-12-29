@@ -94,37 +94,67 @@ export default function AnnouncementsPage() {
   const createAnn = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    const res = await fetch("/api/announcements", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        title,
-        body,
-        scope: effectiveScope,
-        pinned,
-        hostelId: scopeHostelId || null,
-        messId: scopeMessId || null,
-      }),
-    });
-    const json = await res.json();
-    if (!res.ok) {
-      setError(json.error || "Could not post announcement.");
+    if (effectiveScope === "HOSTEL" && role === "ADMIN" && !scopeHostelId) {
+      setError("Please select a hostel for this announcement.");
       return;
     }
-    setTitle("");
-    setBody("");
-    setPinned(false);
-    setShowForm(false);
-    await load();
+    if (effectiveScope === "MESS" && role === "ADMIN" && !scopeMessId) {
+      setError("Please select a mess for this announcement.");
+      return;
+    }
+    if (title.trim().length < 2) {
+      setError("Title must be at least 2 characters.");
+      return;
+    }
+    if (body.trim().length < 5) {
+      setError("Details must be at least 5 characters.");
+      return;
+    }
+    try {
+      const res = await fetch("/api/announcements", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title,
+          body,
+          scope: effectiveScope,
+          pinned,
+          hostelId: scopeHostelId || null,
+          messId: scopeMessId || null,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(json.error || "Could not post announcement.");
+        return;
+      }
+      setTitle("");
+      setBody("");
+      setPinned(false);
+      setShowForm(false);
+      await load();
+    } catch {
+      setError("Could not reach the server. Please try again.");
+    }
   };
 
   const togglePin = async (id: string, nextPinned: boolean) => {
-    await fetch(`/api/announcements/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pinned: nextPinned }),
-    });
-    await load();
+    setError(null);
+    try {
+      const res = await fetch(`/api/announcements/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pinned: nextPinned }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(json.error || "Could not update pin state.");
+        return;
+      }
+      await load();
+    } catch {
+      setError("Could not reach the server. Please try again.");
+    }
   };
 
   const ordered = [...items].sort((a, b) => Number(b.pinned) - Number(a.pinned));
@@ -163,7 +193,7 @@ export default function AnnouncementsPage() {
             Post announcement
           </h2>
           {error && <ErrorBanner message={error} />}
-          <form onSubmit={createAnn} className="space-y-4">
+          <form noValidate onSubmit={createAnn} className="space-y-4">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="ann-scope">Scope</Label>

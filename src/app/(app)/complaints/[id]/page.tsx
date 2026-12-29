@@ -135,13 +135,15 @@ export default function ComplaintDetailPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "status", toStatus, note: note.trim() || undefined }),
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(json.error || "Action failed.");
         return;
       }
       setNote("");
       await load();
+    } catch {
+      setError("Could not reach the server. Please try again.");
     } finally {
       setActing(false);
     }
@@ -318,6 +320,7 @@ export default function ComplaintDetailPage() {
       {/* Actions */}
       <section className="space-y-3 rounded-xl border border-border bg-panel p-5">
         <h2 className="font-display text-xl font-bold text-foreground">Actions</h2>
+        {error && <ErrorBanner message={error} />}
         <Textarea
           value={note}
           onChange={(e) => setNote(e.target.value)}

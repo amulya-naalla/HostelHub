@@ -30,15 +30,29 @@ export function LoginClient({ demoMode }: { demoMode: boolean }) {
   const [error, setError] = useState<string | null>(null);
 
   const submitLogin = async (loginEmail: string, loginPassword: string) => {
-    setLoading(true);
     setError(null);
+    const trimmedEmail = loginEmail.trim();
+    if (!trimmedEmail) {
+      setError("Please enter your email address.");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setError("Please enter a valid email address.");
+      return;
+    }
+    if (!loginPassword) {
+      setError("Please enter your password.");
+      return;
+    }
+
+    setLoading(true);
     try {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: loginEmail, password: loginPassword }),
+        body: JSON.stringify({ email: trimmedEmail, password: loginPassword }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(data.error || "Sign in failed. Check your email and password.");
         return;
@@ -98,6 +112,7 @@ export function LoginClient({ demoMode }: { demoMode: boolean }) {
           {error && <ErrorBanner message={error} />}
 
           <form
+            noValidate
             className="space-y-4"
             onSubmit={(e) => {
               e.preventDefault();
@@ -118,7 +133,15 @@ export function LoginClient({ demoMode }: { demoMode: boolean }) {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="password">Password</Label>
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="password">Password</Label>
+                <Link
+                  href="/forgot-password"
+                  className="text-sm font-medium text-amber-text hover:underline focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-amber"
+                >
+                  Forgot password?
+                </Link>
+              </div>
               <Input
                 id="password"
                 type="password"

@@ -78,7 +78,7 @@ export default function DemoSmsPage() {
             <span>Parent&apos;s phone simulator</span>
           </h1>
           <p className="text-sm text-muted-foreground">
-            Simulated SMS outbox shown only in demo mode (<code className="font-mono text-foreground">DEMO_MODE=true</code>). Outpass OTPs appear here instead of being sent over a telecom network.
+            Simulated SMS outbox shown only in demo mode (<code className="font-mono text-foreground">DEMO_MODE=true</code>). Outpass OTPs and password reset codes appear here instead of being sent over a telecom network.
           </p>
         </div>
 

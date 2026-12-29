@@ -111,15 +111,31 @@ export default function OutpassPage() {
 
   const createOutpass = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitting(true);
     setError(null);
+    if (!outAt || !expectedInAt) {
+      setError("Please enter both departure and expected return times.");
+      return;
+    }
+    if (new Date(expectedInAt).getTime() <= new Date(outAt).getTime()) {
+      setError("Expected return time must be after departure time.");
+      return;
+    }
+    if (destination.trim().length < 2) {
+      setError("Destination must be at least 2 characters.");
+      return;
+    }
+    if (reason.trim().length < 3) {
+      setError("Reason must be at least 3 characters.");
+      return;
+    }
+    setSubmitting(true);
     try {
       const res = await fetch("/api/outpass", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ outAt, expectedInAt, destination, reason }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(data.error || "Failed to create outpass.");
         return;
@@ -128,6 +144,8 @@ export default function OutpassPage() {
       setDestination("");
       setReason("");
       window.location.href = `/outpass/${data.id}`;
+    } catch {
+      setError("Could not reach the server. Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -170,7 +188,7 @@ export default function OutpassPage() {
             </p>
           </div>
           {error && <ErrorBanner message={error} />}
-          <form onSubmit={createOutpass} className="space-y-4">
+          <form noValidate onSubmit={createOutpass} className="space-y-4">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="op-out">Leaving (IST)</Label>

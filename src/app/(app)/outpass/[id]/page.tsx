@@ -128,16 +128,24 @@ export default function OutpassDetailPage() {
   }, [id]);
 
   const act = async (action: string, extra?: Record<string, unknown>) => {
-    setActing(true);
     setError(null);
     setSuccess(null);
+    if (action === "verifyOtp" && String(extra?.otp ?? "").length !== 6) {
+      setError("Enter all 6 digits of the parent OTP.");
+      return;
+    }
+    if (action === "reject" && !String(extra?.note ?? "").trim()) {
+      setError("Please enter a reason in the note box before rejecting.");
+      return;
+    }
+    setActing(true);
     try {
       const res = await fetch(`/api/outpass/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action, ...extra }),
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(json.error || "Action failed.");
         return;
@@ -156,6 +164,8 @@ export default function OutpassDetailPage() {
       setOtpDigits(["", "", "", "", "", ""]);
       setNote("");
       await load();
+    } catch {
+      setError("Could not reach the server. Please try again.");
     } finally {
       setActing(false);
     }
@@ -296,12 +306,14 @@ export default function OutpassDetailPage() {
             <ErrorBanner message="OTP locked after 5 failed attempts. Cancel this outpass and create a new one." />
           ) : (
             <form
+              noValidate
               className="space-y-4"
               onSubmit={(e) => {
                 e.preventDefault();
                 act("verifyOtp", { otp: otpValue });
               }}
             >
+              {error && <ErrorBanner message={error} />}
               <div
                 className="grid max-w-[336px] grid-cols-6 gap-1.5 sm:gap-2"
                 role="group"
@@ -327,7 +339,7 @@ export default function OutpassDetailPage() {
                   />
                 ))}
               </div>
-              <Button type="submit" disabled={acting || otpValue.length < 6}>
+              <Button type="submit" disabled={acting}>
                 {acting ? "Verifying…" : "Verify OTP"}
               </Button>
             </form>
@@ -412,6 +424,7 @@ export default function OutpassDetailPage() {
       {isWardenOrAdmin && !isOwner && o.status === "PENDING_WARDEN" && (
         <section className="space-y-3 rounded-xl border border-amber-text/60 bg-panel p-5 dark:border-amber/60">
           <h2 className="font-display text-xl font-bold text-foreground">Warden approval</h2>
+          {error && <ErrorBanner message={error} />}
           <Textarea
             value={note}
             onChange={(e) => setNote(e.target.value)}

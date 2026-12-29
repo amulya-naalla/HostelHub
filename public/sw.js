@@ -1,4 +1,4 @@
-const CACHE_NAME = "hostelhub-static-v1";
+const CACHE_NAME = "hostelhub-static-v2";
 const PRECACHE_URLS = [
   "/manifest.json",
   "/icon.svg",

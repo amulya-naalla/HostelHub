@@ -34,6 +34,7 @@ export default function WardenPage() {
   const [bTitle, setBTitle] = useState("");
   const [bMsg, setBMsg] = useState("");
   const [bConfirm, setBConfirm] = useState(false);
+  const [bError, setBError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -59,35 +60,65 @@ export default function WardenPage() {
   }, []);
 
   const sosAction = async (id: string, toStatus: "ACKNOWLEDGED" | "RESOLVED") => {
-    await fetch(`/api/sos/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ toStatus, note: toStatus === "RESOLVED" ? "Handled by warden" : "On the way" }),
-    });
-    load();
+    setError(null);
+    try {
+      const res = await fetch(`/api/sos/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ toStatus, note: toStatus === "RESOLVED" ? "Handled by warden" : "On the way" }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(d.error || "Could not update SOS alert.");
+        return;
+      }
+      load();
+    } catch {
+      setError("Could not reach the server. Please try again.");
+    }
   };
 
   const sendBroadcast = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setBError(null);
     setNotice(null);
-    const res = await fetch("/api/broadcasts", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        title: bTitle,
-        message: bMsg,
-        severity: "EMERGENCY",
-        confirmed: bConfirm,
-      }),
-    });
-    const d = await res.json();
-    if (!res.ok) return setError(d.error);
-    setBTitle("");
-    setBMsg("");
-    setBConfirm(false);
-    setNotice("Emergency broadcast sent to all users.");
-    load();
+    if (bTitle.trim().length < 2) {
+      setBError("Broadcast title is required.");
+      return;
+    }
+    if (bMsg.trim().length < 5) {
+      setBError("Emergency message must be at least 5 characters.");
+      return;
+    }
+    if (!bConfirm) {
+      setBError("Check the confirmation box before sending an emergency broadcast.");
+      return;
+    }
+    try {
+      const res = await fetch("/api/broadcasts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: bTitle,
+          message: bMsg,
+          severity: "EMERGENCY",
+          confirmed: bConfirm,
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setBError(d.error || "Could not send broadcast.");
+        return setError(d.error || "Could not send broadcast.");
+      }
+      setBTitle("");
+      setBMsg("");
+      setBConfirm(false);
+      setNotice("Emergency broadcast sent to all users.");
+      load();
+    } catch {
+      setBError("Could not reach the server. Please try again.");
+    }
   };
 
   if (loading) return <LoadingState />;
@@ -196,14 +227,15 @@ export default function WardenPage() {
           <CardDescription>Displays a full-width banner to every user with &quot;I&apos;m safe&quot; tracking.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          <form onSubmit={sendBroadcast} className="space-y-2">
+          <form noValidate onSubmit={sendBroadcast} className="space-y-2">
+            {bError && <ErrorBanner message={bError} />}
             <Input required placeholder="Broadcast title" value={bTitle} onChange={(e) => setBTitle(e.target.value)} />
             <Textarea required placeholder="Emergency message & instructions..." value={bMsg} onChange={(e) => setBMsg(e.target.value)} className="min-h-[64px]" />
             <label className="flex items-center gap-2 text-xs">
               <input type="checkbox" checked={bConfirm} onChange={(e) => setBConfirm(e.target.checked)} className="h-4 w-4" />
               I confirm this should broadcast to all campus users immediately.
             </label>
-            <Button type="submit" variant="destructive" size="sm" disabled={!bConfirm}>
+            <Button type="submit" variant="destructive" size="sm">
               Send Emergency Broadcast
             </Button>
           </form>

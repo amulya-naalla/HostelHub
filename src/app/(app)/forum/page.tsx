@@ -65,43 +65,68 @@ export default function ForumPage() {
 
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!body.trim()) return;
-    setSending(true);
     setError(null);
+    if (!body.trim()) {
+      setError("Enter a message before sending.");
+      return;
+    }
+    setSending(true);
     try {
       const res = await fetch("/api/forum", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ topic, body }),
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(json.error || "Could not send message.");
         return;
       }
       setBody("");
       await load(topic);
+    } catch {
+      setError("Could not reach the server. Please try again.");
     } finally {
       setSending(false);
     }
   };
 
   const report = async (id: string) => {
-    await fetch(`/api/forum/${id}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ reason: "Flagged in hostel forum" }),
-    });
-    await load(topic);
+    setError(null);
+    try {
+      const res = await fetch(`/api/forum/${id}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: "Flagged in hostel forum" }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(json.error || "Could not report message.");
+        return;
+      }
+      await load(topic);
+    } catch {
+      setError("Could not reach the server. Please try again.");
+    }
   };
 
   const moderate = async (id: string, action: "hide" | "unhide" | "muteAuthor") => {
-    await fetch(`/api/forum/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action, reason: "Moderation action" }),
-    });
-    await load(topic);
+    setError(null);
+    try {
+      const res = await fetch(`/api/forum/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, reason: "Moderation action" }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(json.error || "Moderation action failed.");
+        return;
+      }
+      await load(topic);
+    } catch {
+      setError("Could not reach the server. Please try again.");
+    }
   };
 
   const isMod = role === "ADMIN";
@@ -235,6 +260,7 @@ export default function ForumPage() {
       {role === "STUDENT" && (
       <div className="fixed inset-x-0 bottom-[57px] z-20 border-t border-border bg-background/95 px-4 py-3 backdrop-blur-sm lg:bottom-0 lg:px-12">
         <form
+          noValidate
           onSubmit={send}
           className="mx-auto flex w-full max-w-[1440px] items-center gap-2"
         >
@@ -259,7 +285,7 @@ export default function ForumPage() {
           </div>
           <Button
             type="submit"
-            disabled={sending || !body.trim()}
+            disabled={sending}
             aria-label="Send message"
             className="shrink-0"
           >

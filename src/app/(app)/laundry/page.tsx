@@ -120,8 +120,28 @@ export default function LaundryPage() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitting(true);
     setError(null);
+    if (services.length === 0) {
+      setError("Select at least one laundry service.");
+      return;
+    }
+    if (items.length === 0) {
+      setError("Add at least one garment item.");
+      return;
+    }
+    if (!pickupSlotId) {
+      setError("Select a pickup slot.");
+      return;
+    }
+    if (!deliverySlotId) {
+      setError("Select a delivery slot.");
+      return;
+    }
+    if (!location.trim()) {
+      setError("Enter a pickup and delivery location.");
+      return;
+    }
+    setSubmitting(true);
     try {
       const res = await fetch("/api/laundry", {
         method: "POST",
@@ -136,12 +156,14 @@ export default function LaundryPage() {
           items,
         }),
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(json.error || "Could not place order.");
         return;
       }
       window.location.href = `/laundry/${json.id}`;
+    } catch {
+      setError("Could not reach the server. Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -215,7 +237,7 @@ export default function LaundryPage() {
           </div>
           {error && <ErrorBanner message={error} />}
 
-          <form onSubmit={submit} className="space-y-6">
+          <form noValidate onSubmit={submit} className="space-y-6">
             {/* Garments with steppers */}
             <fieldset className="space-y-3 border-t border-border pt-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -398,6 +420,7 @@ export default function LaundryPage() {
               </div>
             </div>
 
+            {error && <ErrorBanner message={error} />}
             <Button type="submit" disabled={submitting}>
               {submitting ? "Placing order…" : "Place laundry order"}
             </Button>

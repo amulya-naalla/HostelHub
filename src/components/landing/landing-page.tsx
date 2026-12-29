@@ -13,6 +13,7 @@ import {
   Clock,
   ThumbsUp,
   CheckCircle2,
+  CalendarCheck2,
 } from "lucide-react";
 import { DustOverlay, NightWindowPulse } from "./light-effects";
 import { SosDemoButton } from "./sos-demo-button";
@@ -38,7 +39,8 @@ const instrument = localFont({
   display: "swap",
 });
 
-const STOP_LABELS = ["Hero", "Complaints", "Mess", "Outpass", "Safety"];
+const STOP_LABELS = ["Hero", "Complaints", "Mess", "Outpass", "Sports", "Safety"];
+const FINAL_HOLD_VH = 0.4; // gentle hold on Safety before Overview rises from the bottom
 
 interface LandingScene extends StageSceneConfig {
   id: string;
@@ -87,6 +89,16 @@ const SCENES: LandingScene[] = [
     textSide: "right",
   },
   {
+    id: "scene-sports",
+    key: "sports",
+    imageSrc: "/landing/sports.webp",
+    depthSrc: "/landing/sports-depth.png",
+    alt: "Sunlit concrete-and-timber indoor squash courts with glass viewing walls",
+    warmGlow: 0,
+    redPulse: 0,
+    textSide: "left",
+  },
+  {
     id: "scene-night",
     key: "night",
     imageSrc: "/landing/night.webp",
@@ -107,30 +119,45 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 export function LandingPage() {
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const trackRef = useRef<HTMLElement | null>(null);
+  const stickyStageRef = useRef<HTMLDivElement | null>(null);
+  const fallbackStackRef = useRef<HTMLDivElement | null>(null);
   const bgLayerRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const backdropRef = useRef<HTMLDivElement | null>(null);
+  const scenePanelRefs = useRef<(HTMLElement | null)[]>([]);
+  const cardRefs = useRef<(HTMLDivElement | null)[]>([]);
   const scrimLeftRef = useRef<HTMLDivElement | null>(null);
   const scrimRightRef = useRef<HTMLDivElement | null>(null);
   const progressFillRef = useRef<HTMLDivElement | null>(null);
+  const tourPillWrapRef = useRef<HTMLElement | null>(null);
 
+  const renderNowRef = useRef<(() => void) | null>(null);
+  const metricsRef = useRef<{ trackTop: number; stepPx: number; overviewTop: number }>({
+    trackTop: 0,
+    stepPx: 900,
+    overviewTop: 99999,
+  });
+  const webglActiveRef = useRef(false);
   const pointerRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const stageRef = useRef<StageState>({
     fromIdx: 0,
     toIdx: 0,
     fromX: 0,
     toX: 1.05,
-    fromScale: 1.06,
-    toScale: 1.06,
+    fromScale: 1.05,
+    toScale: 1.05,
     scroll: 0.35,
     activeIdx: 0,
     paused: false,
   });
 
   const [activeScene, setActiveScene] = useState(0);
+  const [headerLight, setHeaderLight] = useState(false);
   const [inOverview, setInOverview] = useState(false);
   const [scrolledHeader, setScrolledHeader] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [webglActive, setWebglActive] = useState(false);
+
+  webglActiveRef.current = webglActive;
 
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -150,54 +177,36 @@ export function LandingPage() {
     return () => window.removeEventListener("pointermove", onMove);
   }, [reducedMotion]);
 
-  // Single rAF-coalesced scroll driver: one source of truth for camera, fallback
-  // layers, directional scrims, progress bar, and each scene's content visibility.
+  // Hide the redundant <img> fallback stack while WebGL is actively compositing above it
   useEffect(() => {
-    type Seg = { kind: "hold" | "leg"; idx: number; start: number; end: number };
-    let segs: Seg[] = [];
-    let trackTop = 0;
-    let progressDenom = 1;
-    let contentEls: (HTMLElement | null)[] = [];
-    let cardEls: (HTMLElement | null)[] = [];
+    const stack = fallbackStackRef.current;
+    if (!stack) return;
+    stack.style.visibility = webglActive ? "hidden" : "visible";
+  }, [webglActive]);
 
+  // Single rAF-coalesced, zero-reflow sticky scroll driver.
+  // Layout metrics are measured once on mount/resize; applyFrame performs pure math only
+  // and synchronously calls renderNowRef so WebGL, scrims, and text stay in exact frame lock.
+  useEffect(() => {
+    const lastIdx = SCENES.length - 1;
     let lastActive = -1;
+    let lastHeaderLight = false;
     let lastInOverview = false;
     let lastScrolledHeader = false;
     let raf = 0;
 
-    const mainEl = document.getElementById("story-sections");
+    const mainEl = trackRef.current;
     const overviewEl = document.getElementById("overview");
-    const legs = Array.from(document.querySelectorAll<HTMLElement>(".tour-leg"));
 
     const measure = () => {
       if (!mainEl) return;
-      trackTop = mainEl.getBoundingClientRect().top + window.scrollY;
-      segs = [];
-      contentEls = SCENES.map(
-        (sc) => document.getElementById(sc.id)?.querySelector<HTMLElement>(".hold-content") ?? null
-      );
-      cardEls = SCENES.map(
-        (sc) => document.getElementById(sc.id)?.querySelector<HTMLElement>(".parallax-card") ?? null
-      );
-
-      let cursor = 0;
-      SCENES.forEach((sc, i) => {
-        const hold = document.getElementById(sc.id);
-        if (!hold) return;
-        const holdH = hold.offsetHeight;
-        segs.push({ kind: "hold", idx: i, start: cursor, end: cursor + holdH });
-        cursor += holdH;
-
-        const leg = legs[i];
-        if (leg && i < SCENES.length - 1) {
-          const legH = leg.offsetHeight || window.innerHeight * 0.38;
-          segs.push({ kind: "leg", idx: i, start: cursor, end: cursor + legH });
-          cursor += legH;
-        }
-      });
-
-      const lastSeg = segs[segs.length - 1];
-      progressDenom = Math.max(1, lastSeg ? lastSeg.start : 1);
+      const scrollY = window.scrollY;
+      const trackTop = mainEl.getBoundingClientRect().top + scrollY;
+      const stepPx = Math.max(1, stickyStageRef.current?.offsetHeight || window.innerHeight);
+      const overviewTop = overviewEl
+        ? overviewEl.getBoundingClientRect().top + scrollY
+        : trackTop + mainEl.offsetHeight;
+      metricsRef.current = { trackTop, stepPx, overviewTop };
     };
 
     const setFallbackLayer = (idx: number, xPct: number, scale: number, opacity: number) => {
@@ -207,19 +216,30 @@ export function LandingPage() {
       layer.style.transform = `translate3d(${xPct.toFixed(2)}%, 0, 0) scale(${scale.toFixed(4)})`;
     };
 
-    const setContentState = (idx: number, opacity: number, yPx: number) => {
-      const el = contentEls[idx];
-      if (!el) return;
-      el.style.opacity = opacity.toFixed(3);
-      el.style.transform = reducedMotion ? "none" : `translate3d(0, ${yPx.toFixed(1)}px, 0)`;
+    const setPanelState = (idx: number, opacity: number, xPx: number, cardY: number) => {
+      const panel = scenePanelRefs.current[idx];
+      if (panel) {
+        const visible = opacity > 0.01;
+        panel.style.opacity = opacity.toFixed(3);
+        panel.style.visibility = visible ? "visible" : "hidden";
+        panel.style.pointerEvents = opacity > 0.5 ? "auto" : "none";
+        panel.style.transform = reducedMotion
+          ? "none"
+          : `translate3d(${xPx.toFixed(1)}px, 0, 0)`;
+      }
+      const card = cardRefs.current[idx];
+      if (card) {
+        card.style.transform = reducedMotion
+          ? "none"
+          : `translate3d(0, ${cardY.toFixed(1)}px, 0)`;
+      }
     };
 
     const applyFrame = () => {
       raf = 0;
-      if (!segs.length) return;
-
+      const { trackTop, stepPx, overviewTop } = metricsRef.current;
       const scrollY = window.scrollY;
-      const pos = Math.max(0, scrollY - trackTop);
+      const overviewRectTop = overviewTop - scrollY;
 
       const nextScrolled = scrollY > 40;
       if (nextScrolled !== lastScrolledHeader) {
@@ -227,72 +247,120 @@ export function LandingPage() {
         setScrolledHeader(nextScrolled);
       }
 
-      const nextOverview = overviewEl
-        ? overviewEl.getBoundingClientRect().top <= window.innerHeight * 0.65
-        : false;
-      const backdropCovered = overviewEl
-        ? overviewEl.getBoundingClientRect().top <= 0
-        : false;
-      if (nextOverview !== lastInOverview) {
-        lastInOverview = nextOverview;
-        setInOverview(nextOverview);
+      // Flip header to light only when #overview actually reaches the 64px header band
+      const nextHeaderLight = overviewRectTop <= 64;
+      if (nextHeaderLight !== lastHeaderLight) {
+        lastHeaderLight = nextHeaderLight;
+        setHeaderLight(nextHeaderLight);
       }
+
+      // Hide tour pill cleanly right before #overview rises underneath it
+      const nextInOverview = overviewRectTop <= 130;
+      if (nextInOverview !== lastInOverview) {
+        lastInOverview = nextInOverview;
+        setInOverview(nextInOverview);
+      }
+      if (tourPillWrapRef.current) {
+        const pillOpacity = smooth(110, 220, overviewRectTop);
+        tourPillWrapRef.current.style.opacity = pillOpacity.toFixed(3);
+        tourPillWrapRef.current.style.pointerEvents = pillOpacity > 0.25 ? "auto" : "none";
+      }
+
+      const backdropCovered = overviewRectTop <= 0;
       stageRef.current.paused = reducedMotion || backdropCovered;
-      if (backdropRef.current) {
-        backdropRef.current.style.visibility = backdropCovered ? "hidden" : "visible";
+      if (stickyStageRef.current) {
+        stickyStageRef.current.style.visibility = backdropCovered ? "hidden" : "visible";
       }
 
-      let seg = segs[segs.length - 1];
-      for (const s of segs) {
-        if (pos < s.end) {
-          seg = s;
-          break;
-        }
-      }
+      // Normalized scene progress s ∈ [0, lastIdx + FINAL_HOLD_VH]
+      const rawS = Math.max(0, (scrollY - trackTop) / stepPx);
+      const s = Math.min(lastIdx, rawS);
+      const baseIdx = Math.min(lastIdx, Math.floor(s));
+      const frac = s - baseIdx;
 
-      let active = seg.idx;
-      let leftScrim = 1;
+      const HOLD_END = 0.28;
+      const SLIDE_END = 0.86;
 
-      if (seg.kind === "hold") {
-        const p = clamp01((pos - seg.start) / Math.max(1, seg.end - seg.start));
-        const idx = seg.idx;
-        const holdScale = reducedMotion ? 1 : lerp(1.06, 1.1, p);
+      let active = baseIdx;
+      let leftScrim = SCENES[baseIdx].textSide === "left" ? 1 : 0;
 
-        stageRef.current.fromIdx = idx;
-        stageRef.current.toIdx = idx;
+      if (baseIdx === lastIdx || frac <= HOLD_END) {
+        // Hold phase: content stays locked dead-center at full opacity with subtle breathing zoom
+        const holdP =
+          baseIdx === lastIdx
+            ? clamp01((rawS - lastIdx) / FINAL_HOLD_VH)
+            : clamp01(frac / HOLD_END);
+        const holdScale = reducedMotion ? 1 : lerp(1.05, 1.072, holdP);
+
+        stageRef.current.fromIdx = baseIdx;
+        stageRef.current.toIdx = baseIdx;
         stageRef.current.fromX = 0;
         stageRef.current.toX = 1.05;
         stageRef.current.fromScale = holdScale;
-        stageRef.current.toScale = 1.06;
-        stageRef.current.scroll = 0.25 + 0.5 * p;
-        stageRef.current.activeIdx = idx;
+        stageRef.current.toScale = 1.05;
+        stageRef.current.scroll = 0.25 + 0.5 * holdP;
+        stageRef.current.activeIdx = baseIdx;
 
         SCENES.forEach((_, k) => {
-          if (reducedMotion) {
-            setFallbackLayer(k, 0, 1, k === idx ? 1 : 0);
-          } else {
-            setFallbackLayer(k, k === idx ? 0 : k < idx ? -102 : 102, k === idx ? holdScale : 1, 1);
+          if (!webglActiveRef.current) {
+            if (reducedMotion) {
+              setFallbackLayer(k, 0, 1, k === baseIdx ? 1 : 0);
+            } else {
+              setFallbackLayer(
+                k,
+                k === baseIdx ? 0 : k < baseIdx ? -102 : 102,
+                k === baseIdx ? holdScale : 1,
+                1
+              );
+            }
           }
-          // Every stop stays fully visible for its entire hold (including nav pill clicks!)
-          setContentState(k, k === idx ? 1 : 0, 0);
-          const card = cardEls[k];
-          if (card) {
-            card.style.transform =
-              !reducedMotion && k === idx
-                ? `translate3d(0, ${lerp(14, -14, p).toFixed(1)}px, 0)`
-                : "translate3d(0, 0, 0)";
-          }
+          const cardDrift = k === baseIdx ? lerp(8, -8, holdP) : 0;
+          setPanelState(k, k === baseIdx ? 1 : 0, 0, cardDrift);
         });
 
-        active = idx;
-        leftScrim = SCENES[idx].textSide === "left" ? 1 : 0;
+        active = baseIdx;
+        leftScrim = SCENES[baseIdx].textSide === "left" ? 1 : 0;
+      } else if (frac >= SLIDE_END) {
+        // Settled arrival at next scene before user hits exact stop offset
+        const nextIdx = baseIdx + 1;
+        const arriveP = clamp01((frac - SLIDE_END) / (1 - SLIDE_END));
+        const holdScale = reducedMotion ? 1 : lerp(1.045, 1.05, arriveP);
+
+        stageRef.current.fromIdx = nextIdx;
+        stageRef.current.toIdx = nextIdx;
+        stageRef.current.fromX = 0;
+        stageRef.current.toX = 1.05;
+        stageRef.current.fromScale = holdScale;
+        stageRef.current.toScale = 1.05;
+        stageRef.current.scroll = 0.25;
+        stageRef.current.activeIdx = nextIdx;
+
+        SCENES.forEach((_, k) => {
+          if (!webglActiveRef.current) {
+            if (reducedMotion) {
+              setFallbackLayer(k, 0, 1, k === nextIdx ? 1 : 0);
+            } else {
+              setFallbackLayer(
+                k,
+                k === nextIdx ? 0 : k < nextIdx ? -102 : 102,
+                k === nextIdx ? holdScale : 1,
+                1
+              );
+            }
+          }
+          setPanelState(k, k === nextIdx ? 1 : 0, 0, k === nextIdx ? lerp(10, 8, arriveP) : 0);
+        });
+
+        active = nextIdx;
+        leftScrim = SCENES[nextIdx].textSide === "left" ? 1 : 0;
       } else {
-        const p = clamp01((pos - seg.start) / Math.max(1, seg.end - seg.start));
-        const from = seg.idx;
-        const to = seg.idx + 1;
-        const se = smooth(0.08, 0.92, p);
-        const outScale = reducedMotion ? 1 : lerp(1.1, 1.045, p);
-        const inScale = reducedMotion ? 1 : lerp(1.045, 1.06, p);
+        // Fluid simultaneous camera pan between baseIdx -> baseIdx + 1
+        const p = (frac - HOLD_END) / (SLIDE_END - HOLD_END); // 0..1
+        const se = smooth(0, 1, p);
+        const from = baseIdx;
+        const to = baseIdx + 1;
+        const outScale = reducedMotion ? 1 : lerp(1.072, 1.045, p);
+        const inScale = reducedMotion ? 1 : lerp(1.045, 1.05, p);
 
         stageRef.current.fromIdx = from;
         stageRef.current.toIdx = to;
@@ -301,35 +369,31 @@ export function LandingPage() {
         stageRef.current.fromScale = outScale;
         stageRef.current.toScale = inScale;
         stageRef.current.scroll = 0.5;
-        active = p >= 0.45 ? to : from;
+        active = p >= 0.5 ? to : from;
         stageRef.current.activeIdx = active;
 
+        const outT = smooth(0, 0.44, p);
+        const inT = smooth(0.46, 0.96, p);
+
         SCENES.forEach((_, k) => {
-          if (reducedMotion) {
-            const fade = smooth(0, 1, p);
-            setFallbackLayer(k, 0, 1, k === from ? 1 - fade : k === to ? fade : 0);
-          } else if (k === from) {
-            setFallbackLayer(k, -100 * se, outScale, 1);
-          } else if (k === to) {
-            setFallbackLayer(k, 100 * (1 - se), inScale, 1);
-          } else {
-            setFallbackLayer(k, k < from ? -102 : 102, 1, 1);
+          if (!webglActiveRef.current) {
+            if (reducedMotion) {
+              setFallbackLayer(k, 0, 1, k === from ? 1 - se : k === to ? se : 0);
+            } else if (k === from) {
+              setFallbackLayer(k, -100 * se, outScale, 1);
+            } else if (k === to) {
+              setFallbackLayer(k, 100 * (1 - se), inScale, 1);
+            } else {
+              setFallbackLayer(k, k < from ? -102 : 102, 1, 1);
+            }
           }
 
-          // Outgoing fades cleanly as it departs; incoming is ALREADY visible
-          // as soon as its tab highlights and hits full opacity before arrival!
           if (k === from) {
-            const outOp = 1 - smooth(0, 0.34, p);
-            setContentState(k, outOp, lerp(0, -16, smooth(0, 0.34, p)));
+            setPanelState(k, 1 - outT, lerp(0, -40, outT), lerp(-8, -16, outT));
           } else if (k === to) {
-            const inT = smooth(0.32, 0.72, p);
-            setContentState(k, inT, lerp(20, 0, inT));
-            const card = cardEls[k];
-            if (card && !reducedMotion) {
-              card.style.transform = `translate3d(0, ${lerp(24, 14, inT).toFixed(1)}px, 0)`;
-            }
+            setPanelState(k, inT, lerp(40, 0, inT), lerp(16, 8, inT));
           } else {
-            setContentState(k, 0, 0);
+            setPanelState(k, 0, 0, 0);
           }
         });
 
@@ -341,13 +405,16 @@ export function LandingPage() {
       if (scrimLeftRef.current) scrimLeftRef.current.style.opacity = leftScrim.toFixed(3);
       if (scrimRightRef.current) scrimRightRef.current.style.opacity = (1 - leftScrim).toFixed(3);
 
+      // Draw WebGL frame synchronously inside this same rAF (0 frames of backdrop lag)
+      renderNowRef.current?.();
+
+      if (progressFillRef.current) {
+        progressFillRef.current.style.transform = `scaleX(${clamp01(s / lastIdx).toFixed(4)})`;
+      }
+
       if (lastActive !== active) {
         lastActive = active;
         setActiveScene(active);
-      }
-
-      if (progressFillRef.current) {
-        progressFillRef.current.style.transform = `scaleX(${clamp01(pos / progressDenom).toFixed(4)})`;
       }
     };
 
@@ -365,6 +432,11 @@ export function LandingPage() {
 
     const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(onResize) : null;
     if (ro && mainEl) ro.observe(mainEl);
+    if (ro && overviewEl) ro.observe(overviewEl);
+
+    if (document.fonts?.ready) {
+      void document.fonts.ready.then(onResize);
+    }
 
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", onResize, { passive: true });
@@ -377,12 +449,29 @@ export function LandingPage() {
     };
   }, [reducedMotion]);
 
-  const scrollToId = (id: string) => {
-    document.getElementById(id)?.scrollIntoView({
+  const scrollToScene = (idx: number) => {
+    const { trackTop, stepPx } = metricsRef.current;
+    window.scrollTo({
+      top: Math.round(trackTop + idx * stepPx),
       behavior: reducedMotion ? "auto" : "smooth",
-      block: "start",
     });
   };
+
+  const scrollToSectionId = (id: string) => {
+    const idx = SCENES.findIndex((s) => s.id === id);
+    if (idx !== -1) {
+      scrollToScene(idx);
+      return;
+    }
+    const el = document.getElementById(id);
+    if (!el) return;
+    window.scrollTo({
+      top: Math.round(el.getBoundingClientRect().top + window.scrollY - 64),
+      behavior: reducedMotion ? "auto" : "smooth",
+    });
+  };
+
+  const trackHeightSvh = (SCENES.length + FINAL_HOLD_VH) * 100;
 
   return (
     <div
@@ -390,86 +479,18 @@ export function LandingPage() {
       className={`${bricolage.variable} ${instrument.variable} relative min-h-screen w-full overflow-x-clip bg-[#07090e] text-white selection:bg-[#a34427]/30`}
       style={{ fontFamily: "var(--font-instrument), system-ui, sans-serif" }}
     >
-      {/* FIXED ARCHITECTURAL BACKDROP — single shared WebGL stage over instant CSS fallback images */}
-      <div
-        ref={backdropRef}
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#07090e]"
-      >
-        {/* Lightweight preloaded <img> stack serves as instant first paint & non-WebGL fallback */}
-        {SCENES.map((sc, idx) => (
-          <div
-            key={sc.key}
-            ref={(el) => {
-              bgLayerRefs.current[idx] = el;
-            }}
-            className={`absolute inset-0 overflow-hidden will-change-transform ${
-              idx === 0 ? "opacity-100" : "opacity-0"
-            }`}
-          >
-            <img
-              src={sc.imageSrc}
-              alt={sc.alt}
-              decoding={idx === 0 ? "sync" : "async"}
-              fetchPriority={idx === 0 ? "high" : "low"}
-              loading="eager"
-              className="h-full w-full object-cover object-[60%_center] sm:object-center"
-            />
-          </div>
-        ))}
-
-        {/* Single shared WebGL depth-parallax stage (replaces 3 separate Canvas loops) */}
-        <CampusDepthStage
-          scenes={SCENES}
-          stageRef={stageRef}
-          pointerRef={pointerRef}
-          reducedMotion={reducedMotion}
-          onWebglStatus={setWebglActive}
-        />
-
-        {/* Directional Gradient Scrims — synced directly in rAF with slide direction */}
+      {/* Dark top gradient behind the nav while over dark campus scenes */}
+      {!headerLight && (
         <div
-          ref={scrimLeftRef}
-          className="absolute inset-0 hidden opacity-100 sm:block"
-          style={{
-            background:
-              "linear-gradient(90deg, rgba(8,10,18,0.82) 0%, rgba(8,10,18,0.55) 32%, rgba(8,10,18,0.18) 52%, transparent 60%)",
-          }}
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-x-0 top-0 z-40 h-28 bg-gradient-to-b from-[rgba(8,10,18,0.85)] to-transparent"
         />
-        <div
-          ref={scrimRightRef}
-          className="absolute inset-0 hidden opacity-0 sm:block"
-          style={{
-            background:
-              "linear-gradient(270deg, rgba(8,10,18,0.82) 0%, rgba(8,10,18,0.55) 32%, rgba(8,10,18,0.18) 52%, transparent 60%)",
-          }}
-        />
-        <div
-          className="absolute inset-0 sm:hidden"
-          style={{
-            background:
-              "linear-gradient(0deg, rgba(8,10,18,0.88) 0%, rgba(8,10,18,0.55) 30%, rgba(8,10,18,0.12) 52%, transparent 62%), linear-gradient(180deg, rgba(8,10,18,0.35) 0%, transparent 30%)",
-          }}
-        />
-      </div>
-
-      {/* Atmospheric Light Details */}
-      <DustOverlay active={activeScene === 0 && !inOverview} reducedMotion={reducedMotion} />
-      <NightWindowPulse
-        active={activeScene === 4 && !inOverview && !webglActive}
-        reducedMotion={reducedMotion}
-      />
-
-      {/* Dark top gradient behind the nav so it always reads over photos */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 top-0 z-40 h-28 bg-gradient-to-b from-[rgba(8,10,18,0.85)] to-transparent"
-      />
+      )}
 
       {/* Minimal Fixed Top Header */}
       <header
-        className={`fixed inset-x-0 top-0 z-50 transition-colors duration-300 ${
-          inOverview
+        className={`fixed inset-x-0 top-0 z-50 transition-colors duration-200 ${
+          headerLight
             ? "border-b border-black/10 bg-[#f6f4ef]/95 text-[#14171f] backdrop-blur-md"
             : scrolledHeader
             ? "border-b border-white/10 bg-[#07090e]/75 text-white backdrop-blur-md"
@@ -479,7 +500,7 @@ export function LandingPage() {
         <div className="mx-auto flex h-16 w-full max-w-[1440px] items-center justify-between px-4 sm:px-10 lg:px-14">
           <button
             type="button"
-            onClick={() => scrollToId("scene-hero")}
+            onClick={() => scrollToScene(0)}
             className="shrink-0 text-base font-bold tracking-tight sm:text-lg"
             style={{ fontFamily: "var(--font-bricolage), system-ui, sans-serif" }}
           >
@@ -489,14 +510,14 @@ export function LandingPage() {
           <nav className="flex shrink-0 items-center gap-3 text-sm font-medium sm:gap-7">
             <button
               type="button"
-              onClick={() => scrollToId("scene-complaints")}
+              onClick={() => scrollToScene(1)}
               className="hidden transition hover:opacity-75 sm:inline-block"
             >
               A day in the hostel
             </button>
             <button
               type="button"
-              onClick={() => scrollToId("staff")}
+              onClick={() => scrollToSectionId("staff")}
               className="whitespace-nowrap transition hover:opacity-75"
             >
               For staff
@@ -504,7 +525,7 @@ export function LandingPage() {
             <Link
               href="/login"
               className={`whitespace-nowrap rounded-[6px] px-3 py-1.5 font-semibold transition ${
-                inOverview
+                headerLight
                   ? "bg-[#14161D] text-white hover:bg-[#a34427]"
                   : "bg-[#14161D] text-white hover:bg-[#2a2e39]"
               }`}
@@ -515,280 +536,456 @@ export function LandingPage() {
         </div>
       </header>
 
-      {/* === 5 VERTICALLY SCROLLING STORY SCENES (Alternating Left <-> Right) === */}
-      <main id="story-sections" className="relative z-10">
-        {/* Scene 1: Dusk Hero — Text LEFT */}
-        <section
-          id="scene-hero"
-          className="flex min-h-[100svh] flex-col justify-end px-5 pb-24 pt-24 sm:justify-center sm:px-10 sm:pb-20 lg:px-14"
+      {/* === STICKY SCROLL-DRIVEN 6-SCENE CAMPUS TOUR (zero empty dead zones) === */}
+      <main
+        ref={trackRef}
+        id="story-sections"
+        className="relative z-10 w-full [overflow-anchor:none]"
+        style={{ height: `${trackHeightSvh}svh` }}
+      >
+        {/* Hash/scroll anchor markers positioned at each scene's settled hold */}
+        {SCENES.map((sc, i) => (
+          <div
+            key={`anchor-${sc.key}`}
+            id={sc.id}
+            aria-hidden="true"
+            className="pointer-events-none absolute left-0 h-px w-px"
+            style={{ top: `${i * 100}svh` }}
+          />
+        ))}
+
+        {/* Single sticky 100svh viewport stage holding backdrop, shader, scrims & anchored content */}
+        <div
+          ref={stickyStageRef}
+          className="sticky top-0 h-[100svh] w-full overflow-hidden bg-[#07090e]"
         >
-          <div className="hold-content mx-auto w-full max-w-[1440px] will-change-transform">
-            <div className="max-w-xl space-y-5 sm:pt-8">
-              <h1
-                className="text-[2.25rem] font-bold leading-[1.0] tracking-[-0.03em] text-white [text-shadow:0_4px_24px_rgba(0,0,0,0.65)] sm:text-[4.25rem] lg:text-[4.85rem]"
-                style={{ fontFamily: "var(--font-bricolage), system-ui, sans-serif" }}
+          {/* Preloaded <img> fallback stack (hidden while WebGL is active to save VRAM/paint) */}
+          <div ref={fallbackStackRef} aria-hidden="true" className="pointer-events-none absolute inset-0">
+            {SCENES.map((sc, idx) => (
+              <div
+                key={sc.key}
+                ref={(el) => {
+                  bgLayerRefs.current[idx] = el;
+                }}
+                className={`absolute inset-0 overflow-hidden ${
+                  idx === 0 ? "opacity-100" : "opacity-0"
+                }`}
               >
-                Hostel life, in one place.
-              </h1>
-              <p className="max-w-md text-base leading-relaxed text-white [text-shadow:0_2px_12px_rgba(0,0,0,0.7)]">
-                Complaints, mess, outpass, laundry, sports and safety for every hostel on campus.
-              </p>
-              <div className="flex flex-wrap items-center gap-3 pt-1">
-                <Link
-                  href="/login"
-                  className="inline-flex h-11 items-center justify-center rounded-[6px] bg-[#14161D] px-6 text-sm font-semibold text-white shadow-sm transition hover:bg-[#2a2e39]"
-                >
-                  Sign in
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => scrollToId("scene-complaints")}
-                  className="inline-flex h-11 items-center justify-center gap-2 rounded-[6px] bg-[#14161D]/95 px-5 text-sm font-medium text-white shadow-sm transition hover:bg-[#14161D]"
-                >
-                  Walk through a day
-                </button>
+                <img
+                  src={sc.imageSrc}
+                  alt={sc.alt}
+                  decoding={idx === 0 ? "sync" : "async"}
+                  fetchPriority={idx === 0 ? "high" : "low"}
+                  loading="eager"
+                  className="h-full w-full object-cover object-[60%_center] sm:object-center"
+                />
               </div>
-              <div className="pt-4 sm:pt-8">
-                <div className="h-px w-full max-w-sm bg-white/35" />
-                <div className="mt-2.5 flex max-w-sm items-center justify-between text-sm font-medium text-white">
-                  <span>Campus living</span>
-                  <span className="inline-flex items-center gap-1 text-white/75">
-                    Scroll down <ChevronDown className="h-3.5 w-3.5" />
-                  </span>
+            ))}
+          </div>
+
+          {/* Single shared WebGL depth-parallax stage synced inside the scroll rAF */}
+          <CampusDepthStage
+            scenes={SCENES}
+            stageRef={stageRef}
+            pointerRef={pointerRef}
+            reducedMotion={reducedMotion}
+            renderNowRef={renderNowRef}
+            onWebglStatus={setWebglActive}
+          />
+
+          {/* Directional Gradient Scrims — synced directly in rAF with slide direction */}
+          <div
+            ref={scrimLeftRef}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 hidden opacity-100 sm:block"
+            style={{
+              background:
+                "linear-gradient(90deg, rgba(8,10,18,0.82) 0%, rgba(8,10,18,0.55) 32%, rgba(8,10,18,0.18) 52%, transparent 60%)",
+            }}
+          />
+          <div
+            ref={scrimRightRef}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 hidden opacity-0 sm:block"
+            style={{
+              background:
+                "linear-gradient(270deg, rgba(8,10,18,0.82) 0%, rgba(8,10,18,0.55) 32%, rgba(8,10,18,0.18) 52%, transparent 60%)",
+            }}
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 sm:hidden"
+            style={{
+              background:
+                "linear-gradient(0deg, rgba(8,10,18,0.88) 0%, rgba(8,10,18,0.58) 36%, rgba(8,10,18,0.18) 58%, transparent 72%), linear-gradient(180deg, rgba(8,10,18,0.38) 0%, transparent 28%)",
+            }}
+          />
+
+          {/* Atmospheric Light Details */}
+          <DustOverlay active={activeScene === 0 && !inOverview} reducedMotion={reducedMotion} />
+          <NightWindowPulse
+            active={SCENES[activeScene]?.key === "night" && !inOverview && !webglActive}
+            reducedMotion={reducedMotion}
+          />
+
+          {/* === SCENE CONTENT PANELS (anchored inside viewport, slide cleanly with camera) === */}
+
+          {/* Scene 0: Dusk Hero — Text LEFT */}
+          <section
+            ref={(el) => {
+              scenePanelRefs.current[0] = el;
+            }}
+            aria-hidden={activeScene !== 0}
+            className="absolute inset-0 z-10 flex flex-col justify-end px-5 pb-24 pt-20 will-change-transform sm:justify-center sm:px-10 sm:pb-20 lg:px-14"
+          >
+            <div className="mx-auto w-full max-w-[1440px]">
+              <div className="max-w-xl space-y-5 sm:pt-8">
+                <h1
+                  className="text-[2.25rem] font-bold leading-[1.0] tracking-[-0.03em] text-white [text-shadow:0_4px_24px_rgba(0,0,0,0.65)] sm:text-[4.25rem] lg:text-[4.85rem]"
+                  style={{ fontFamily: "var(--font-bricolage), system-ui, sans-serif" }}
+                >
+                  Hostel life, in one place.
+                </h1>
+                <p className="max-w-md text-base leading-relaxed text-white [text-shadow:0_2px_12px_rgba(0,0,0,0.7)]">
+                  Complaints, mess, outpass, laundry, sports and safety for every hostel on campus.
+                </p>
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <Link
+                    href="/login"
+                    className="inline-flex h-11 items-center justify-center rounded-[6px] bg-[#14161D] px-6 text-sm font-semibold text-white shadow-sm transition hover:bg-[#2a2e39]"
+                  >
+                    Sign in
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => scrollToScene(1)}
+                    className="inline-flex h-11 items-center justify-center gap-2 rounded-[6px] bg-[#14161D]/95 px-5 text-sm font-medium text-white shadow-sm transition hover:bg-[#14161D]"
+                  >
+                    Walk through a day
+                  </button>
+                </div>
+                <div className="pt-4 sm:pt-8">
+                  <div className="h-px w-full max-w-sm bg-white/35" />
+                  <div className="mt-2.5 flex max-w-sm items-center justify-between text-sm font-medium text-white">
+                    <span>Campus living</span>
+                    <span className="inline-flex items-center gap-1 text-white/75">
+                      Scroll down <ChevronDown className="h-3.5 w-3.5" />
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
-        </section>
+          </section>
 
-        {/* Camera-travel leg: hero -> complaints */}
-        <div className="tour-leg h-[38svh]" aria-hidden="true" />
-
-        {/* Scene 2: Corridor / Complaints — Light Card LEFT, Text RIGHT */}
-        <section
-          id="scene-complaints"
-          className="flex min-h-[100svh] flex-col justify-end px-5 pb-28 pt-24 sm:justify-center sm:px-10 sm:py-24 lg:px-14"
-        >
-          <div className="hold-content mx-auto grid w-full max-w-[1440px] grid-cols-1 items-center gap-8 will-change-transform lg:grid-cols-12">
-            <div className="parallax-card order-2 will-change-transform lg:order-1 lg:col-span-5">
-              <div className="max-w-sm space-y-3 rounded-2xl bg-[rgba(251,250,248,0.96)] p-5 text-[#14161D] shadow-[0_20px_50px_rgba(0,0,0,0.30)]">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="rounded-full bg-[#F8E7E1] px-2.5 py-0.5 text-sm font-semibold text-[#9C3519]">
-                    Electrical
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-sm font-medium text-[#555B68]">
-                    <Clock className="h-3.5 w-3.5" /> Escalates in 24h
-                  </span>
+          {/* Scene 1: Corridor / Complaints — Light Card LEFT, Text RIGHT */}
+          <section
+            ref={(el) => {
+              scenePanelRefs.current[1] = el;
+            }}
+            aria-hidden={activeScene !== 1}
+            className="pointer-events-none invisible absolute inset-0 z-10 flex flex-col justify-end px-5 pb-20 pt-20 opacity-0 will-change-transform sm:justify-center sm:px-10 sm:py-24 lg:px-14"
+          >
+            <div className="mx-auto grid w-full max-w-[1440px] grid-cols-1 items-center gap-5 sm:gap-8 lg:grid-cols-12">
+              <div
+                ref={(el) => {
+                  cardRefs.current[1] = el;
+                }}
+                className="order-2 will-change-transform lg:order-1 lg:col-span-5"
+              >
+                <div className="max-w-sm space-y-2.5 rounded-2xl bg-[rgba(251,250,248,0.96)] p-4 text-[#14161D] shadow-[0_20px_50px_rgba(0,0,0,0.30)] sm:space-y-3 sm:p-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="rounded-full bg-[#F8E7E1] px-2.5 py-0.5 text-sm font-semibold text-[#9C3519]">
+                      Electrical
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-sm font-medium text-[#555B68]">
+                      <Clock className="h-3.5 w-3.5" /> Escalates in 24h
+                    </span>
+                  </div>
+                  <div>
+                    <p className="text-lg font-bold text-[#14161D]">Ceiling fan, 3rd floor</p>
+                    <p className="mt-1 text-sm leading-relaxed text-[#3A3F4B] sm:text-base">
+                      Acknowledged by maintenance and routed automatically with a shared status timeline.
+                    </p>
+                  </div>
+                  <div className="flex items-center justify-between border-t border-black/10 pt-2.5 text-sm sm:pt-3">
+                    <span className="inline-flex items-center gap-1.5 font-medium text-[#116A41]">
+                      <CheckCircle2 className="h-4 w-4" /> Status: Ongoing
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-md bg-[#14161D] px-2.5 py-1 text-sm font-semibold text-white">
+                      <ThumbsUp className="h-3.5 w-3.5" /> Upvote
+                    </span>
+                  </div>
                 </div>
-                <div>
-                  <p className="text-lg font-bold text-[#14161D]">Ceiling fan, 3rd floor</p>
-                  <p className="mt-1 text-base leading-relaxed text-[#3A3F4B]">
-                    Acknowledged by maintenance and routed automatically with a shared status timeline.
+              </div>
+
+              <div className="order-1 max-w-lg space-y-3 sm:space-y-5 lg:order-2 lg:col-span-6 lg:col-start-7 lg:ml-auto lg:text-right">
+                <h2
+                  className="text-[1.85rem] font-bold leading-[1.0] tracking-[-0.03em] text-white [text-shadow:0_4px_24px_rgba(0,0,0,0.75)] sm:text-[3.85rem] lg:text-[4.4rem]"
+                  style={{ fontFamily: "var(--font-bricolage), system-ui, sans-serif" }}
+                >
+                  Report the broken fan once.
+                </h2>
+                <p className="max-w-md text-sm leading-relaxed text-white [text-shadow:0_2px_12px_rgba(0,0,0,0.8)] sm:text-base lg:ml-auto">
+                  If someone already has, add your vote anonymously. Unanswered complaints escalate to the warden after 24 hours.
+                </p>
+                <div className="pt-1 sm:pt-4">
+                  <div className="h-px w-full max-w-sm bg-white/40 lg:ml-auto" />
+                  <p className="mt-2 text-sm font-medium text-white">10:00 am · Complaints</p>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* Scene 2: Mess Dining Hall — Text LEFT, Light Card RIGHT */}
+          <section
+            ref={(el) => {
+              scenePanelRefs.current[2] = el;
+            }}
+            aria-hidden={activeScene !== 2}
+            className="pointer-events-none invisible absolute inset-0 z-10 flex flex-col justify-end px-5 pb-20 pt-20 opacity-0 will-change-transform sm:justify-center sm:px-10 sm:py-24 lg:px-14"
+          >
+            <div className="mx-auto grid w-full max-w-[1440px] grid-cols-1 items-center gap-5 sm:gap-8 lg:grid-cols-12">
+              <div className="max-w-lg space-y-3 sm:space-y-5 lg:col-span-6">
+                <h2
+                  className="text-[1.85rem] font-bold leading-[1.0] tracking-[-0.03em] text-white [text-shadow:0_4px_24px_rgba(0,0,0,0.75)] sm:text-[3.85rem] lg:text-[4.4rem]"
+                  style={{ fontFamily: "var(--font-bricolage), system-ui, sans-serif" }}
+                >
+                  Meals planned without the guesswork.
+                </h2>
+                <p className="max-w-md text-sm leading-relaxed text-white [text-shadow:0_2px_12px_rgba(0,0,0,0.8)] sm:text-base">
+                  Pick a time slot, skip a meal before 9:00 PM IST the previous day, or pause your meals while away. Staff see live expected headcounts.
+                </p>
+                <div className="pt-1 sm:pt-4">
+                  <div className="h-px w-full max-w-sm bg-white/40" />
+                  <p className="mt-2 text-sm font-medium text-white">12:30 pm · Mess</p>
+                </div>
+              </div>
+
+              <div
+                ref={(el) => {
+                  cardRefs.current[2] = el;
+                }}
+                className="will-change-transform lg:col-span-5 lg:col-start-8 lg:ml-auto lg:w-full lg:max-w-sm"
+              >
+                <div className="space-y-3 rounded-2xl bg-[rgba(251,250,248,0.96)] p-4 text-[#14161D] shadow-[0_20px_50px_rgba(0,0,0,0.30)] sm:space-y-3.5 sm:p-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-lg font-bold text-[#14161D]">
+                      <UtensilsCrossed className="h-5 w-5 text-[#a34427]" />
+                      Today&apos;s Lunch
+                    </span>
+                    <span className="rounded-full bg-[#14161D] px-2.5 py-0.5 text-xs font-semibold text-white sm:text-sm">
+                      Cutoff 9 PM IST
+                    </span>
+                  </div>
+                  <p className="rounded-lg border border-black/8 bg-white p-2.5 text-sm leading-relaxed text-[#3A3F4B] sm:p-3 sm:text-base">
+                    Rice, Dal Tadka, Paneer Butter Masala, Jeera Aloo, Chapati, Curd &amp; Salad.
+                  </p>
+                  <div className="grid grid-cols-3 gap-1.5 text-sm font-semibold">
+                    <span className="rounded-md bg-[#14161D] py-1.5 text-center text-white">
+                      Batch 1
+                    </span>
+                    <span className="rounded-md border border-black/12 bg-white py-1.5 text-center text-[#3A3F4B]">
+                      Batch 2
+                    </span>
+                    <span className="rounded-md bg-[#F8E7E1] py-1.5 text-center text-[#9C3519]">
+                      Skip meal
+                    </span>
+                  </div>
+                  <p className="border-t border-black/10 pt-2 text-xs text-[#555B68] sm:pt-2.5 sm:text-sm">
+                    Also includes weekly copy, trip pauses, meal feedback &amp; monthly mess selection.
                   </p>
                 </div>
-                <div className="flex items-center justify-between border-t border-black/10 pt-3 text-sm">
-                  <span className="inline-flex items-center gap-1.5 font-medium text-[#116A41]">
-                    <CheckCircle2 className="h-4 w-4" /> Status: Ongoing
-                  </span>
-                  <span className="inline-flex items-center gap-1 rounded-md bg-[#14161D] px-2.5 py-1 text-sm font-semibold text-white">
-                    <ThumbsUp className="h-3.5 w-3.5" /> Upvote
-                  </span>
+              </div>
+            </div>
+          </section>
+
+          {/* Scene 3: Main Gate / Outpass — Light Card LEFT, Text RIGHT */}
+          <section
+            ref={(el) => {
+              scenePanelRefs.current[3] = el;
+            }}
+            aria-hidden={activeScene !== 3}
+            className="pointer-events-none invisible absolute inset-0 z-10 flex flex-col justify-end px-5 pb-20 pt-20 opacity-0 will-change-transform sm:justify-center sm:px-10 sm:py-24 lg:px-14"
+          >
+            <div className="mx-auto grid w-full max-w-[1440px] grid-cols-1 items-center gap-5 sm:gap-8 lg:grid-cols-12">
+              <div
+                ref={(el) => {
+                  cardRefs.current[3] = el;
+                }}
+                className="order-2 will-change-transform lg:order-1 lg:col-span-5"
+              >
+                <div className="max-w-sm space-y-3 rounded-2xl bg-[rgba(251,250,248,0.96)] p-4 text-[#14161D] shadow-[0_20px_50px_rgba(0,0,0,0.30)] sm:space-y-3.5 sm:p-5">
+                  <div>
+                    <span className="rounded-full bg-[#E3F4EA] px-2.5 py-0.5 text-sm font-semibold text-[#116A41]">
+                      Approved
+                    </span>
+                    <p className="mt-2 text-lg font-bold text-[#14161D]">Outpass approved</p>
+                    <p className="mt-0.5 text-sm text-[#3A3F4B] sm:text-base">
+                      Show your QR at the main gate.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 border-t border-black/10 pt-3 text-xs text-[#3A3F4B] sm:text-sm">
+                    <div className="flex flex-col gap-1 rounded-lg border border-black/8 bg-white p-2">
+                      <KeyRound className="h-4 w-4 text-[#a34427]" />
+                      <span className="font-semibold">Parent OTP</span>
+                    </div>
+                    <div className="flex flex-col gap-1 rounded-lg border border-black/8 bg-white p-2">
+                      <ShieldCheck className="h-4 w-4 text-[#a34427]" />
+                      <span className="font-semibold">Approval</span>
+                    </div>
+                    <div className="flex flex-col gap-1 rounded-lg border border-black/8 bg-white p-2">
+                      <QrCode className="h-4 w-4 text-[#a34427]" />
+                      <span className="font-semibold">QR scan</span>
+                    </div>
+                  </div>
                 </div>
               </div>
-            </div>
 
-            <div className="order-1 max-w-lg space-y-5 lg:order-2 lg:col-span-6 lg:col-start-7 lg:ml-auto lg:text-right">
-              <h2
-                className="text-[2rem] font-bold leading-[1.0] tracking-[-0.03em] text-white [text-shadow:0_4px_24px_rgba(0,0,0,0.75)] sm:text-[3.85rem] lg:text-[4.4rem]"
-                style={{ fontFamily: "var(--font-bricolage), system-ui, sans-serif" }}
-              >
-                Report the broken fan once.
-              </h2>
-              <p className="max-w-md text-base leading-relaxed text-white [text-shadow:0_2px_12px_rgba(0,0,0,0.8)] lg:ml-auto">
-                If someone already has, add your vote anonymously. Unanswered complaints escalate to the warden after 24 hours.
-              </p>
-              <div className="pt-2 sm:pt-4">
-                <div className="h-px w-full max-w-sm bg-white/40 lg:ml-auto" />
-                <p className="mt-2.5 text-sm font-medium text-white">10:00 am · Complaints</p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Camera-travel leg: complaints -> mess */}
-        <div className="tour-leg h-[38svh]" aria-hidden="true" />
-
-        {/* Scene 3: Mess Dining Hall — Text LEFT, Light Card RIGHT */}
-        <section
-          id="scene-mess"
-          className="flex min-h-[100svh] flex-col justify-end px-5 pb-28 pt-24 sm:justify-center sm:px-10 sm:py-24 lg:px-14"
-        >
-          <div className="hold-content mx-auto grid w-full max-w-[1440px] grid-cols-1 items-center gap-8 will-change-transform lg:grid-cols-12">
-            <div className="max-w-lg space-y-5 lg:col-span-6">
-              <h2
-                className="text-[2rem] font-bold leading-[1.0] tracking-[-0.03em] text-white [text-shadow:0_4px_24px_rgba(0,0,0,0.75)] sm:text-[3.85rem] lg:text-[4.4rem]"
-                style={{ fontFamily: "var(--font-bricolage), system-ui, sans-serif" }}
-              >
-                Meals planned without the guesswork.
-              </h2>
-              <p className="max-w-md text-base leading-relaxed text-white [text-shadow:0_2px_12px_rgba(0,0,0,0.8)]">
-                Pick a time slot, skip a meal before 9:00 PM IST the previous day, or pause your meals while away. Staff see live expected headcounts.
-              </p>
-              <div className="pt-2 sm:pt-4">
-                <div className="h-px w-full max-w-sm bg-white/40" />
-                <p className="mt-2.5 text-sm font-medium text-white">12:30 pm · Mess</p>
-              </div>
-            </div>
-
-            <div className="parallax-card will-change-transform lg:col-span-5 lg:col-start-8 lg:ml-auto lg:w-full lg:max-w-sm">
-              <div className="space-y-3.5 rounded-2xl bg-[rgba(251,250,248,0.96)] p-5 text-[#14161D] shadow-[0_20px_50px_rgba(0,0,0,0.30)]">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-lg font-bold text-[#14161D]">
-                    <UtensilsCrossed className="h-5 w-5 text-[#a34427]" />
-                    Today&apos;s Lunch
-                  </span>
-                  <span className="rounded-full bg-[#14161D] px-2.5 py-0.5 text-sm font-semibold text-white">
-                    Cutoff 9 PM IST
-                  </span>
-                </div>
-                <p className="rounded-lg border border-black/8 bg-white p-3 text-base leading-relaxed text-[#3A3F4B]">
-                  Rice, Dal Tadka, Paneer Butter Masala, Jeera Aloo, Chapati, Curd &amp; Salad.
+              <div className="order-1 max-w-lg space-y-3 sm:space-y-5 lg:order-2 lg:col-span-6 lg:col-start-7 lg:ml-auto lg:text-right">
+                <h2
+                  className="text-[1.85rem] font-bold leading-[1.0] tracking-[-0.03em] text-white [text-shadow:0_4px_24px_rgba(0,0,0,0.75)] sm:text-[3.85rem] lg:text-[4.4rem]"
+                  style={{ fontFamily: "var(--font-bricolage), system-ui, sans-serif" }}
+                >
+                  Going home? The gate already knows.
+                </h2>
+                <p className="max-w-md text-sm leading-relaxed text-white [text-shadow:0_2px_12px_rgba(0,0,0,0.8)] sm:text-base lg:ml-auto">
+                  Your parent confirms by OTP, your warden approves, and security scans your single-use QR pass at exit and return.
                 </p>
-                <div className="grid grid-cols-3 gap-1.5 text-sm font-semibold">
-                  <span className="rounded-md bg-[#14161D] py-1.5 text-center text-white">
-                    Batch 1
-                  </span>
-                  <span className="rounded-md border border-black/12 bg-white py-1.5 text-center text-[#3A3F4B]">
-                    Batch 2
-                  </span>
-                  <span className="rounded-md bg-[#F8E7E1] py-1.5 text-center text-[#9C3519]">
-                    Skip meal
-                  </span>
+                <div className="pt-1 sm:pt-4">
+                  <div className="h-px w-full max-w-sm bg-white/40 lg:ml-auto" />
+                  <p className="mt-2 text-sm font-medium text-white">1:30 pm · Outpass</p>
                 </div>
-                <p className="border-t border-black/10 pt-2.5 text-sm text-[#555B68]">
-                  Also includes weekly copy, trip pauses, meal feedback &amp; monthly mess selection.
+              </div>
+            </div>
+          </section>
+
+          {/* Scene 4: Indoor Squash Courts / Sports Booking — Text LEFT, Light Card RIGHT */}
+          <section
+            ref={(el) => {
+              scenePanelRefs.current[4] = el;
+            }}
+            aria-hidden={activeScene !== 4}
+            className="pointer-events-none invisible absolute inset-0 z-10 flex flex-col justify-end px-5 pb-20 pt-20 opacity-0 will-change-transform sm:justify-center sm:px-10 sm:py-24 lg:px-14"
+          >
+            <div className="mx-auto grid w-full max-w-[1440px] grid-cols-1 items-center gap-5 sm:gap-8 lg:grid-cols-12">
+              <div className="max-w-xl space-y-3 sm:space-y-5 lg:col-span-6">
+                <h2
+                  className="text-balance text-[1.85rem] font-bold leading-[1.0] tracking-[-0.03em] text-white [text-shadow:0_4px_24px_rgba(0,0,0,0.75)] sm:text-[3.85rem] lg:text-[4.4rem]"
+                  style={{ fontFamily: "var(--font-bricolage), system-ui, sans-serif" }}
+                >
+                  Book the court before you lace up.
+                </h2>
+                <p className="max-w-md text-sm leading-relaxed text-white [text-shadow:0_2px_12px_rgba(0,0,0,0.8)] sm:text-base">
+                  Reserve one-hour slots up to three days ahead across seven venues. Atomic locks prevent double-booking and issue a check-in code at the desk.
                 </p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Camera-travel leg: mess -> outpass */}
-        <div className="tour-leg h-[38svh]" aria-hidden="true" />
-
-        {/* Scene 4: Main Gate / Outpass — Light Card LEFT, Text RIGHT */}
-        <section
-          id="scene-gate"
-          className="flex min-h-[100svh] flex-col justify-end px-5 pb-28 pt-24 sm:justify-center sm:px-10 sm:py-24 lg:px-14"
-        >
-          <div className="hold-content mx-auto grid w-full max-w-[1440px] grid-cols-1 items-center gap-8 will-change-transform lg:grid-cols-12">
-            <div className="parallax-card order-2 will-change-transform lg:order-1 lg:col-span-5">
-              <div className="max-w-sm space-y-3.5 rounded-2xl bg-[rgba(251,250,248,0.96)] p-5 text-[#14161D] shadow-[0_20px_50px_rgba(0,0,0,0.30)]">
-                <div>
-                  <span className="rounded-full bg-[#E3F4EA] px-2.5 py-0.5 text-sm font-semibold text-[#116A41]">
-                    Approved
-                  </span>
-                  <p className="mt-2 text-lg font-bold text-[#14161D]">Outpass approved</p>
-                  <p className="mt-0.5 text-base text-[#3A3F4B]">Show your QR at the main gate.</p>
-                </div>
-                <div className="grid grid-cols-3 gap-2 border-t border-black/10 pt-3 text-sm text-[#3A3F4B]">
-                  <div className="flex flex-col gap-1 rounded-lg border border-black/8 bg-white p-2">
-                    <KeyRound className="h-4 w-4 text-[#a34427]" />
-                    <span className="font-semibold">Parent OTP</span>
-                  </div>
-                  <div className="flex flex-col gap-1 rounded-lg border border-black/8 bg-white p-2">
-                    <ShieldCheck className="h-4 w-4 text-[#a34427]" />
-                    <span className="font-semibold">Approval</span>
-                  </div>
-                  <div className="flex flex-col gap-1 rounded-lg border border-black/8 bg-white p-2">
-                    <QrCode className="h-4 w-4 text-[#a34427]" />
-                    <span className="font-semibold">QR scan</span>
-                  </div>
+                <div className="pt-1 sm:pt-4">
+                  <div className="h-px w-full max-w-sm bg-white/40" />
+                  <p className="mt-2 text-sm font-medium text-white">5:00 pm · Sports</p>
                 </div>
               </div>
-            </div>
 
-            <div className="order-1 max-w-lg space-y-5 lg:order-2 lg:col-span-6 lg:col-start-7 lg:ml-auto lg:text-right">
-              <h2
-                className="text-[2rem] font-bold leading-[1.0] tracking-[-0.03em] text-white [text-shadow:0_4px_24px_rgba(0,0,0,0.75)] sm:text-[3.85rem] lg:text-[4.4rem]"
-                style={{ fontFamily: "var(--font-bricolage), system-ui, sans-serif" }}
+              <div
+                ref={(el) => {
+                  cardRefs.current[4] = el;
+                }}
+                className="will-change-transform lg:col-span-5 lg:col-start-8 lg:ml-auto lg:w-full lg:max-w-sm lg:self-end"
               >
-                Going home? The gate already knows.
-              </h2>
-              <p className="max-w-md text-base leading-relaxed text-white [text-shadow:0_2px_12px_rgba(0,0,0,0.8)] lg:ml-auto">
-                Your parent confirms by OTP, your warden approves, and security scans your single-use QR pass at exit and return.
-              </p>
-              <div className="pt-2 sm:pt-4">
-                <div className="h-px w-full max-w-sm bg-white/40 lg:ml-auto" />
-                <p className="mt-2.5 text-sm font-medium text-white">1:30 pm · Outpass</p>
+                <div className="space-y-3 rounded-2xl bg-[rgba(251,250,248,0.96)] p-4 text-[#14161D] shadow-[0_20px_50px_rgba(0,0,0,0.30)] sm:space-y-3.5 sm:p-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-lg font-bold text-[#14161D]">
+                      <CalendarCheck2 className="h-5 w-5 text-[#a34427]" />
+                      Squash · Court 1
+                    </span>
+                    <span className="rounded-full bg-[#E3F4EA] px-2.5 py-0.5 text-xs font-semibold text-[#116A41] sm:text-sm">
+                      Open
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5 text-sm font-semibold">
+                    <span className="rounded-md bg-[#14161D] py-1.5 text-center text-white">
+                      5:00 PM
+                    </span>
+                    <span className="rounded-md border border-black/12 bg-white py-1.5 text-center text-[#3A3F4B]">
+                      6:00 PM
+                    </span>
+                    <span className="rounded-md border border-black/12 bg-white py-1.5 text-center text-[#3A3F4B]">
+                      7:00 PM
+                    </span>
+                  </div>
+                  <p className="text-xs leading-relaxed text-[#3A3F4B] sm:text-sm">
+                    Squash, Table Tennis, Cricket, Football, Volleyball, Swimming Pool &amp; Gym.
+                  </p>
+                  <p className="flex items-center justify-between border-t border-black/10 pt-2 text-xs text-[#555B68] sm:pt-2.5 sm:text-sm">
+                    <span>Up to 3 days ahead</span>
+                    <span className="font-semibold text-[#14161D]">Check-in code</span>
+                  </p>
+                </div>
               </div>
             </div>
-          </div>
-        </section>
+          </section>
 
-        {/* Camera-travel leg: outpass -> safety */}
-        <div className="tour-leg h-[38svh]" aria-hidden="true" />
-
-        {/* Scene 5: Night Facade — Text LEFT */}
-        <section
-          id="scene-night"
-          className="flex min-h-[100svh] flex-col justify-end px-5 pb-28 pt-24 sm:justify-center sm:px-10 sm:py-24 lg:px-14"
-        >
-          <div className="hold-content mx-auto grid w-full max-w-[1440px] grid-cols-1 items-center gap-8 will-change-transform lg:grid-cols-12">
-            <div className="max-w-lg space-y-5 lg:col-span-6">
-              <h2
-                className="text-[2rem] font-bold leading-[1.0] tracking-[-0.03em] text-white [text-shadow:0_4px_24px_rgba(0,0,0,0.75)] sm:text-[3.85rem] lg:text-[4.4rem]"
-                style={{ fontFamily: "var(--font-bricolage), system-ui, sans-serif" }}
-              >
-                At night, hold for two seconds.
-              </h2>
-              <p className="max-w-md text-base leading-relaxed text-white [text-shadow:0_2px_12px_rgba(0,0,0,0.8)]">
-                Your warden and security are alerted immediately. In danger, also call 112.
-              </p>
-              <div className="pt-1">
-                <SosDemoButton />
-              </div>
-              <div className="pt-2 sm:pt-4">
-                <div className="h-px w-full max-w-sm bg-white/40" />
-                <p className="mt-2.5 text-sm font-medium text-white">11:45 pm · Safety</p>
+          {/* Scene 5: Night Facade — Text LEFT */}
+          <section
+            ref={(el) => {
+              scenePanelRefs.current[5] = el;
+            }}
+            aria-hidden={activeScene !== 5}
+            className="pointer-events-none invisible absolute inset-0 z-10 flex flex-col justify-end px-5 pb-24 pt-20 opacity-0 will-change-transform sm:justify-center sm:px-10 sm:py-24 lg:px-14"
+          >
+            <div className="mx-auto grid w-full max-w-[1440px] grid-cols-1 items-center gap-8 lg:grid-cols-12">
+              <div className="max-w-lg space-y-5 lg:col-span-6">
+                <h2
+                  className="text-[1.85rem] font-bold leading-[1.0] tracking-[-0.03em] text-white [text-shadow:0_4px_24px_rgba(0,0,0,0.75)] sm:text-[3.85rem] lg:text-[4.4rem]"
+                  style={{ fontFamily: "var(--font-bricolage), system-ui, sans-serif" }}
+                >
+                  At night, hold for two seconds.
+                </h2>
+                <p className="max-w-md text-sm leading-relaxed text-white [text-shadow:0_2px_12px_rgba(0,0,0,0.8)] sm:text-base">
+                  Your warden and security are alerted immediately. In danger, also call 112.
+                </p>
+                <div className="pt-1">
+                  <SosDemoButton />
+                </div>
+                <div className="pt-2 sm:pt-4">
+                  <div className="h-px w-full max-w-sm bg-white/40" />
+                  <p className="mt-2.5 text-sm font-medium text-white">11:45 pm · Safety</p>
+                </div>
               </div>
             </div>
-          </div>
-        </section>
+          </section>
+        </div>
       </main>
 
-      {/* BRIGHT EDITORIAL OVERVIEW SECTION (Static warm alabaster, no moving background) */}
+      {/* BRIGHT EDITORIAL OVERVIEW SECTION (Static warm alabaster, rises smoothly over sticky stage) */}
       <OverviewSection />
 
-      {/* Slim tour progress bar with clickable stop names (fits cleanly at 360px) */}
-      {!inOverview && (
-        <nav
-          aria-label="Campus tour stops"
-          className="fixed inset-x-0 bottom-4 z-40 flex justify-center px-3 sm:px-4"
-        >
-          <div className="relative max-w-full overflow-hidden rounded-full border border-white/10 bg-[#0b0e14]/80 shadow-lg backdrop-blur-md">
-            <div
-              ref={progressFillRef}
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 origin-left scale-x-0 bg-white/60 will-change-transform"
-            />
-            <div className="flex items-center gap-0.5 overflow-x-auto px-1.5 py-1.5 sm:gap-1 sm:px-2">
-              {SCENES.map((sc, i) => (
-                <button
-                  key={sc.key}
-                  type="button"
-                  onClick={() => scrollToId(sc.id)}
-                  className={`relative shrink-0 whitespace-nowrap rounded-full px-2.5 py-1.5 text-xs font-medium transition sm:px-4 sm:text-sm ${
-                    activeScene === i ? "bg-white/15 text-white" : "text-white/60 hover:text-white"
-                  }`}
-                >
-                  {STOP_LABELS[i]}
-                </button>
-              ))}
-            </div>
+      {/* Slim tour progress bar with clickable stop names (all 6 fit cleanly on 360px) */}
+      <nav
+        ref={tourPillWrapRef}
+        aria-label="Campus tour stops"
+        className="fixed inset-x-0 bottom-4 z-40 flex justify-center px-2 sm:px-4"
+      >
+        <div className="relative max-w-full overflow-hidden rounded-full border border-white/10 bg-[#0b0e14]/85 shadow-lg backdrop-blur-md">
+          <div
+            ref={progressFillRef}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 origin-left scale-x-0 bg-white/60 will-change-transform"
+          />
+          <div className="flex items-center gap-0 overflow-x-auto px-1 py-1 sm:gap-1 sm:px-2 sm:py-1.5">
+            {SCENES.map((sc, i) => (
+              <button
+                key={sc.key}
+                type="button"
+                onClick={() => scrollToScene(i)}
+                className={`relative shrink-0 whitespace-nowrap rounded-full px-2 py-1.5 text-[11px] font-medium tracking-[-0.01em] transition sm:px-4 sm:text-sm sm:tracking-normal ${
+                  activeScene === i ? "bg-white/15 text-white" : "text-white/65 hover:text-white"
+                }`}
+              >
+                {STOP_LABELS[i]}
+              </button>
+            ))}
           </div>
-        </nav>
-      )}
+        </div>
+      </nav>
     </div>
   );
 }

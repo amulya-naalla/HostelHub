@@ -89,41 +89,49 @@ export default function MessPage() {
   const callChoice = async (payload: Record<string, unknown>, successMsg: string) => {
     setError(null);
     setNotice(null);
-    const res = await fetch("/api/mess/choice", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const json = await res.json();
-    if (!res.ok) {
-      setError(json.error || "Action failed. Please try again.");
-      return;
+    try {
+      const res = await fetch("/api/mess/choice", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(json.error || "Action failed. Please try again.");
+        return;
+      }
+      setNotice(successMsg);
+      await load(date);
+    } catch {
+      setError("Could not reach the server. Please try again.");
     }
-    setNotice(successMsg);
-    await load(date);
   };
 
   const submitFeedback = async (meal: MealType) => {
     const rating = ratings[meal] || 5;
     setError(null);
     setNotice(null);
-    const res = await fetch("/api/mess/feedback", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        date,
-        meal,
-        rating,
-        suggestion: suggestions[meal] || undefined,
-      }),
-    });
-    const json = await res.json();
-    if (!res.ok) {
-      setError(json.error || "Could not submit feedback.");
-      return;
+    try {
+      const res = await fetch("/api/mess/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          date,
+          meal,
+          rating,
+          suggestion: suggestions[meal] || undefined,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(json.error || "Could not submit feedback.");
+        return;
+      }
+      setNotice("Thanks for your feedback.");
+      await load(date);
+    } catch {
+      setError("Could not reach the server. Please try again.");
     }
-    setNotice("Thanks for your feedback.");
-    await load(date);
   };
 
   const dateChoices = Array.from({ length: 7 }, (_, i) =>
@@ -383,9 +391,19 @@ export default function MessPage() {
               </p>
             </div>
             <form
+              noValidate
               className="grid grid-cols-1 gap-3 rounded-xl border border-border bg-panel p-5 sm:grid-cols-4 sm:items-end"
               onSubmit={(e) => {
                 e.preventDefault();
+                setError(null);
+                if (!pauseStart || !pauseEnd) {
+                  setError("Select both start and end dates to pause meals.");
+                  return;
+                }
+                if (pauseEnd < pauseStart) {
+                  setError("End date must be on or after the start date.");
+                  return;
+                }
                 callChoice(
                   {
                     action: "pause",

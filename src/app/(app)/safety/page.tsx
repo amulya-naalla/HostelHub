@@ -108,81 +108,128 @@ export default function SafetyPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const [formErrors, setFormErrors] = useState<Record<string, string | null>>({});
+
+  const setFormErr = (key: string, msg: string | null) => {
+    setFormErrors((prev) => ({ ...prev, [key]: msg }));
+    if (msg) setError(msg);
+  };
+
   const addContact = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    const res = await fetch("/api/safety/trusted-contacts", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: tcName, phone: tcPhone, relation: tcRel }),
-    });
-    const d = await res.json();
-    if (!res.ok) return setError(d.error || "Could not add contact.");
-    setTcName("");
-    setTcPhone("");
-    setTcRel("");
-    load();
+    setFormErr("contact", null);
+    if (!tcName.trim() || !tcPhone.trim() || !tcRel.trim()) {
+      setFormErr("contact", "Name, phone number, and relation are all required.");
+      return;
+    }
+    try {
+      const res = await fetch("/api/safety/trusted-contacts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: tcName, phone: tcPhone, relation: tcRel }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) return setFormErr("contact", d.error || "Could not add contact.");
+      setTcName("");
+      setTcPhone("");
+      setTcRel("");
+      load();
+    } catch {
+      setFormErr("contact", "Could not reach the server. Please try again.");
+    }
   };
 
   const addNightReq = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    const res = await fetch("/api/safety/night-requests", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        type: nrType,
-        location: nrLoc,
-        requestedFor: nrTime,
-        note: nrNote,
-      }),
-    });
-    const d = await res.json();
-    if (!res.ok) return setError(d.error || "Could not submit night request.");
-    setNrLoc("");
-    setNrNote("");
-    load();
+    setFormErr("night", null);
+    if (!nrType.trim() || !nrLoc.trim() || !nrTime) {
+      setFormErr("night", "Request type, location, and time are all required.");
+      return;
+    }
+    try {
+      const res = await fetch("/api/safety/night-requests", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: nrType,
+          location: nrLoc,
+          requestedFor: nrTime,
+          note: nrNote,
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) return setFormErr("night", d.error || "Could not submit night request.");
+      setNrLoc("");
+      setNrNote("");
+      load();
+    } catch {
+      setFormErr("night", "Could not reach the server. Please try again.");
+    }
   };
 
   const addVisitor = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    const res = await fetch("/api/safety/visitors", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        visitorName: vName,
-        visitorPhone: vPhone,
-        relation: vRel,
-        purpose: vPurpose,
-        expectedAt: vTime,
-        studentEmailOrRoll: vStudent || undefined,
-      }),
-    });
-    const d = await res.json();
-    if (!res.ok) return setError(d.error || "Could not request visitor pass.");
-    setVName("");
-    setVPhone("");
-    setVRel("");
-    setVPurpose("");
-    setVStudent("");
-    load();
+    setFormErr("visitor", null);
+    if (!vName.trim() || !vPhone.trim() || !vRel.trim() || !vPurpose.trim() || !vTime) {
+      setFormErr("visitor", "Visitor name, phone, relation, purpose, and arrival time are all required.");
+      return;
+    }
+    try {
+      const res = await fetch("/api/safety/visitors", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          visitorName: vName,
+          visitorPhone: vPhone,
+          relation: vRel,
+          purpose: vPurpose,
+          expectedAt: vTime,
+          studentEmailOrRoll: vStudent || undefined,
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) return setFormErr("visitor", d.error || "Could not request visitor pass.");
+      setVName("");
+      setVPhone("");
+      setVRel("");
+      setVPurpose("");
+      setVStudent("");
+      load();
+    } catch {
+      setFormErr("visitor", "Could not reach the server. Please try again.");
+    }
   };
 
   const addIncident = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    const res = await fetch("/api/safety/incidents", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title: iTitle, location: iLoc, description: iDesc }),
-    });
-    const d = await res.json();
-    if (!res.ok) return setError(d.error || "Could not report incident.");
-    setITitle("");
-    setILoc("");
-    setIDesc("");
-    load();
+    setFormErr("incident", null);
+    if (!iTitle.trim() || !iLoc.trim()) {
+      setFormErr("incident", "Incident title and location are required.");
+      return;
+    }
+    if (iDesc.trim().length < 10) {
+      setFormErr("incident", "Description must be at least 10 characters.");
+      return;
+    }
+    try {
+      const res = await fetch("/api/safety/incidents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: iTitle, location: iLoc, description: iDesc }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) return setFormErr("incident", d.error || "Could not report incident.");
+      setITitle("");
+      setILoc("");
+      setIDesc("");
+      load();
+    } catch {
+      setFormErr("incident", "Could not reach the server. Please try again.");
+    }
   };
 
   const visitorAction = async (id: string, action: string) => {
@@ -274,9 +321,15 @@ export default function SafetyPage() {
 
         {contacts.length < 3 && (
           <form
+            noValidate
             onSubmit={addContact}
             className="grid grid-cols-1 gap-3 rounded-xl border border-border bg-panel p-5 sm:grid-cols-4"
           >
+            {formErrors.contact && (
+              <div className="sm:col-span-4">
+                <ErrorBanner message={formErrors.contact} />
+              </div>
+            )}
             <Input
               id="tc-name"
               required
@@ -319,9 +372,15 @@ export default function SafetyPage() {
 
         {role === "STUDENT" && (
           <form
+            noValidate
             onSubmit={addNightReq}
             className="grid grid-cols-1 gap-3 rounded-xl border border-border bg-panel p-5 sm:grid-cols-2"
           >
+            {formErrors.night && (
+              <div className="sm:col-span-2">
+                <ErrorBanner message={formErrors.night} />
+              </div>
+            )}
             <Input
               id="nr-type"
               required
@@ -441,9 +500,15 @@ export default function SafetyPage() {
         </div>
 
         <form
+          noValidate
           onSubmit={addVisitor}
           className="grid grid-cols-1 gap-3 rounded-xl border border-border bg-panel p-5 sm:grid-cols-2"
         >
+          {formErrors.visitor && (
+            <div className="sm:col-span-2">
+              <ErrorBanner message={formErrors.visitor} />
+            </div>
+          )}
           {(role === "SECURITY" || role === "ADMIN") && (
             <Input
               id="v-student"
@@ -584,9 +649,11 @@ export default function SafetyPage() {
         </div>
 
         <form
+          noValidate
           onSubmit={addIncident}
           className="space-y-3 rounded-xl border border-border bg-panel p-5"
         >
+          {formErrors.incident && <ErrorBanner message={formErrors.incident} />}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Input
               id="inc-title"
